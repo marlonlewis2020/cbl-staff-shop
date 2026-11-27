@@ -1,0 +1,109 @@
+# CBL Staff Shop — draft project
+
+Python 3.11+ / Flask application for employee product credit purchases. This is a reviewable draft, not a deployed or production-certified system.
+
+## Included
+
+- 202 products from the supplied workbook's **New Price List**. The order form's lookup formulas use this tab, not the older Price LIst tab.
+- Case and Bottle prices follow the form's actual lookup columns. Bottle ordering is available only where the source supplies a numeric bottle price (49 products). Prices use integer cents and include the source's tax/deposit treatment; no extra GCT is added.
+- 72 products now use images extracted from the supplied PCJ Product Portfolio 2026, bundled locally with PDF page references. Eight additional products retain online-sourced photos. Remaining products have labeled placeholders. Some portfolio images show a clearly labeled flavour/size range where individual bottles overlap in the original. Remote photos fall back gracefully if unavailable. Admins can replace every image URL and edit prices/descriptions/categories/units or add/remove products. See docs/image_sources.json. Obtain approved brand assets before public release.
+- Email verification-code sign-in backed by live BambooHR API-key eligibility checks.
+- First-run admin setup restricted to **Marlon Lewis, marlonl@cbljm.co**, with a verified code delivered to the BambooHR work email, an active/permanent employee record in the configured company, and a private setup token. No demo or other employee can run bootstrap. At least one admin must be selected. The first admin list is saved transactionally and cannot be overwritten through setup.
+- Configurable sales: enabled flag, opening/closing timestamps, pickup date, included products, per-employee maximum spend, distinct products, total quantity and optional product-specific quantity/cost limits. Set a dollar limit, a quantity limit or both. A zero dollar limit means no dollar cap; at least one sale-level limit must remain set. All limits accumulate across an employee's orders in a sale. Closing time is exclusive. Server-side rules apply even if a page stays open past closing.
+- Server-calculated checkout, signed review token, recorded deduction authorization, protected order history and idempotent submissions.
+- Separate employee pickup report and admin collection confirmation linked to a signed pickup sheet reference. Pickup never marks payroll paid.
+- Admin dashboard filtered by sale and distribution centre. Download Excel with Orders, Order Items, Payroll Schedule and a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
+- Local transactional SQLite order store, audit records and delegated Microsoft Graph Excel append connector.
+
+## Start locally
+
+```bash
+python -m venv .venv
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+# macOS/Linux instead: source .venv/bin/activate
+pip install -r requirements.txt
+python init_config.py
+flask --app wsgi run
+```
+
+Open http://localhost:5000. The included `.env` and `.env.example` contain blank credentials. `init_config.py` generates missing session, encryption and bootstrap secrets without displaying them. Read BOOTSTRAP_TOKEN privately from .env when needed. Do not commit it.
+
+Demo mode previews the employee sign-in and catalogue. It intentionally cannot bootstrap admins or place orders before real administrator setup. There is no default admin account, password or automatic sale window.
+
+## Configure BambooHR, email delivery and first setup
+
+1. Set `BAMBOOHR_COMPANY_DOMAIN` and `BAMBOOHR_API_KEY` in .env. BambooHR client ID, client secret, OAuth callback and company ID are no longer required. The key is used only on the backend with HTTP Basic authentication (key as username, `x` as password).
+2. Give the API-key owner access to the employee directory and the employee fields `firstName`, `lastName`, `workEmail`, `employeeNumber`, `status`, `hireDate`, `location`, and the field that identifies permanent employment. Confirm the actual permanent-employment field alias and values in your company using BambooHR field metadata. Configure `BAMBOOHR_PERMANENT_FIELD` and `BAMBOOHR_PERMANENT_VALUES`; defaults are `employmentHistoryStatus` and `Permanent`, which require validation against your tenant. Do not treat Full-Time as equivalent to Permanent unless your approved field semantics establish that. Missing eligibility fields fail closed.
+3. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`starttls` on port 587, or `ssl` on port 465 as supported by your provider), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`. Use your approved transactional SMTP account. Microsoft Graph credentials do not automatically configure email delivery. These SMTP settings are separate from Graph's Excel connection.
+4. Run `python init_config.py` to generate missing application, encryption and one-time setup secrets. Set `APP_MODE=live`. Use HTTPS and `SESSION_COOKIE_SECURE=true` in deployment.
+5. Employees open /login and enter their work email. The backend finds exactly one matching directory record, reads its current employee record using the API key and checks active/permanent eligibility. The code is sent only to the work email returned by that record. Unrecognized addresses receive the same generic response, with no code email. No user-entered address can override the BambooHR delivery address.
+6. Codes expire after 10 minutes, are browser-session-bound and single use, and allow five attempts. Requests have a 60-second per-email cooldown, five requests per email/hour and ten per source IP/15 minutes. Only an HMAC digest is stored; codes are not logged or returned by the live app. New requests revoke previous codes for the address. Configure a trusted reverse-proxy/rate-limit setup before rollout: `request.remote_addr` must represent the appropriate client boundary without trusting arbitrary forwarded headers.
+7. Eligibility and work email are rechecked when a correct code is submitted. Every protected request reads the current employee record again; inactive, non-permanent or changed-email users lose access. BambooHR API failures deny access rather than fall back to a stale roster. This draft directory lookup covers published employees only; employees hidden from the directory cannot sign in until the adapter is extended using an approved roster API. An absent directory entry is not proof that no employee exists.
+8. Marlon Lewis requests a code for **marlonl@cbljm.co**, verifies it, opens /setup and enters `BOOTSTRAP_TOKEN`. His current BambooHR first/last name must match Marlon Lewis. At least one eligible administrator must be selected. Other employees and demo users cannot complete bootstrap even with the token. Include Marlon if he should retain admin privileges.
+9. After setup, remove `BOOTSTRAP_TOKEN` from .env. Admin assignments are stored in the database. Assignment recovery requires controlled database administration; do not delete the database, which also stores orders and audit records.
+10. In /admin create the sale and set its terms. Enable `LIVE_ORDERS_ENABLED=true` only after review. Upgrading a previously configured OAuth draft requires mapping saved admin subject IDs to `bamboo:<company-domain>:<internal-employee-id>` with controlled database maintenance, and rotating SECRET_KEY to invalidate old sessions. No old OAuth session is accepted as email verification.
+
+## Source purchase rules and unresolved details
+
+The source form specifies permanent employees only, a JMD 50,000 limit subject to approval, and collection between 9 AM and 4 PM. Orders at or below JMD 5,000 are recovered in January 2027. Larger orders are recovered January–April 2027. Configure these defaults in your first sale; the form pre-fills them.
+
+**Equal allocation over January–April is a draft assumption**, because the source does not define installment amounts. Remainder cents are allocated to earlier installments. Review that rule with Payroll. Deduction consent is electronic checkbox authorization; the pickup sheet separately requires a physical signature.
+
+The uploaded filename says December 2026, while the form heading says December 2025. The conditions refer to December 2026 and January–April 2027. Order deadline and pickup dates are blank in the source and are not invented here. Confirm dates, pricing and the source heading before enabling the sale. Existing sample quantities in the workbook are not imported as real purchases.
+
+One quantity unit means one ordered case or one bottle. Distinct-product limits count SKU, so different units of the same SKU count as one product. Per-product quantity caps also combine ordered cases/bottles as units; they do not convert cases into bottle equivalents. Set sale rules accordingly. Order limit is cumulative per employee per sale.
+
+## Configure Microsoft 365 / SharePoint Excel
+
+1. Register a **confidential web application** in Microsoft Entra ID in your tenant. Set MICROSOFT_TENANT_ID, MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET and MICROSOFT_REDIRECT_URI. Register the exact redirect URI. Set MICROSOFT_ALLOWED_ACCOUNT to the authorized workbook-writing account.
+2. Configure delegated Microsoft Graph Files.ReadWrite permission and obtain consent as required by your tenant. Excel row-add does not support application permissions: client ID/secret alone is insufficient. A designated authorized Microsoft work account must connect through the admin page. Employees do not need Microsoft sign-in.
+3. Run `python create_graph_workbook.py`. Upload the generated workbook to your SharePoint document library. Set SHAREPOINT_DRIVE_ID, EXCEL_FILE_ID and EXCEL_TABLE_NAME. SHAREPOINT_SITE_ID is supplied as a discovery/reference placeholder; the implemented calls address the drive and item directly.
+4. The destination must be a **flat Excel Table** with columns exactly matching data/graph_columns.json. Do not write rows directly into the original merged order-form worksheet. Each record contains OrderID and LineID.
+5. A configured shop admin opens /admin and selects Connect Microsoft account. The authorized Microsoft account must match MICROSOFT_ALLOWED_ACCOUNT. Delegated tokens are kept in an encrypted server-side MSAL cache using TOKEN_ENCRYPTION_KEY. Reconnect if consent or refresh authorization expires.
+6. Use the admin sync button to append a pending order's lines. The database saves the order before any Graph write. A failed/uncertain write is not automatically retried because a timeout may occur after Excel accepted it. Reconcile LineID values in Excel before manually resetting an uncertain status. Back up the database before manual maintenance.
+7. This draft connector appends the initial order snapshot. Later collection/official-field changes are available in the dashboard and fresh Excel exports; they are **not automatically patched into previously appended Graph rows**. Finish the Graph upsert/reconciliation worker before requiring live status mirroring. The dashboard's Excel status tracks the initial append, not ongoing synchronization.
+
+Graph line exports repeat order subtotal/grand total on every line. Deduplicate by OrderID when totaling orders. The downloadable workbook avoids that issue by providing one Orders row per order and a separate Order Items sheet.
+
+## Pickup and reporting
+
+Employees use My orders → I picked up this order. This records a timestamp and sets employee-reported status. An admin uses /admin/dashboard → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same dashboard allows P&C officer, customer service representative and sales order number to be recorded.
+
+Filter by sale/location before Download Excel + pickup sign-off. The workbook contains all matching orders and their line details. Print Pickup Sign-off in landscape A3, with repeated headers. Signature cells remain blank for actual employee signatures. Excel exports are admin-only, and cell text is escaped against spreadsheet formula injection.
+
+## Files
+
+- app/__init__.py — routes, first-run setup, catalog/sale management, orders, restrictions, collection and dashboard.
+- app/domain.py — pricing, locations, installment allocation.
+- app/integrations.py — BambooHR and Microsoft delegated connections, initial Graph append.
+- app/reporting.py — styled Excel reports and collection signature sheet.
+- app/templates and app/static — responsive shop, admin and dashboard.
+- data/catalog.json — 202 source products, price provenance rows and image mappings.
+- data/graph_columns.json — required destination table schema.
+- docs — source mapping, image sources and draft limitations.
+- tests — meaningful server-side authorization, limit, order and export checks.
+
+## Validation and deployment boundary
+
+Run `python -m pytest -q`. Live BambooHR/Microsoft authorization and Graph writes require your credentials and tenant configuration and have not been end-to-end tested against CBL. Do not paste real secrets into chat.
+
+For a single-server draft deployment: `gunicorn --workers 1 --threads 1 --bind 0.0.0.0:8000 wsgi:app`. Attach persistent storage for instance/ and the BambooHR API employee fields. Never deploy SQLite/session/token files on ephemeral storage. Keep one worker until you move sessions and token locking to shared services. Use HTTPS, restrict server file access, establish backups, and install organization-approved monitoring/rate limiting. Production multi-instance operation, approval routing, inventory reservations, cancellation/refund workflows, payroll-system posting and electronic pickup signatures are outside this draft. No payroll deduction is executed by this application.
+
+## Configurable payment terms and tenure
+
+On the sale form, allow **salary deduction credit**, **COD**, or both. Choose **Employee chooses from allowed options** to let the employee select a method, or **Enforce one payment option** to require the selected allowed method even when both are enabled. Checkout only displays and accepts permitted choices. A changed method or sale policy invalidates the signed review and requires new authorization.
+
+For credit, choose the first payroll month and a duration from **1 to 6 consecutive months**. The server validates month order/count and splits the amount into integer-cent installments. The optional one-payment threshold can retain the source offer's JMD 5,000 rule; set it to **0** to apply the configured duration to every positive-value credit order. Existing orders preserve the agreed schedule even if the admin later changes the sale.
+
+COD creates an agreement to pay the full amount on delivery/collection. It creates **no payroll schedule** and marks payroll as not applicable. The dashboard can record COD receipt with a receipt reference; this is a staff confirmation, not an online payment transaction. Employee pickup reports and admin collection confirmation do not automatically mark COD paid.
+
+Eligibility can require **all tenures (0 months)** or a minimum number of completed months (the UI offers 1–60 months; the validated API supports 0–1200). The API-key owner must be able to read BambooHR `hireDate` for restricted sales. A missing, invalid or future hire date blocks a tenure-restricted purchase. Tenure is evaluated on the order date in Jamaica time and rechecked on submission. Month-end anniversaries use the final day of the shorter month: January 31 reaches one month on February 28 (or 29). Existing active/permanent employee requirements still apply. Tenure never comes from employee-entered form data.
+
+Excel exports and pickup sheets now identify payment method, payment terms and collection payment receipt references. The Orders sheet also includes credit duration, minimum tenure and the verified hire-date snapshot. Fresh exports contain current COD receipt status. The Graph table schema has new payment/tenure columns; existing destination tables must be updated to match data/graph_columns.json before new appends. The initial-snapshot Graph limitation described above still applies.
+
+## Supplied PCJ portfolio images
+
+The project includes the supplied 29-page PCJ portfolio under `app/static/catalogues/` and 39 extracted product/range image assets under `app/static/products/`. Source SKU/page/crop mappings are recorded in `data/pcj_image_mappings.json`. 72 shop products are matched to those assets, including equivalent nominal 20 fl oz / 591 mL, 15 fl oz / 445 mL and 64 fl oz / 1.89 L labels. Do not substitute 591 mL images for explicitly listed 500 mL or 600 mL products. Overlapping groups are retained as group images and identified in product notes, rather than presenting a clipped bottle as an exact standalone image. Pricing, units and pack quantities still come from the order workbook; the PDF adds no new priced items.
+
+For an existing installation, back up the database, then run `python apply_catalog_images.py` and restart the app. The script changes only product image fields, preserves custom admin image URLs, and logs the update. New installations seed the local images automatically. Historical orders retain their original product/price snapshots.
