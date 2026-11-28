@@ -1,0 +1,1082 @@
+[
+  {
+    "sku": "BA021158",
+    "name": "Pepsi 350ML",
+    "image": "/static/products/ba021158.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 5,
+    "crop_rect_points": [
+      97.33333333333333,
+      177.33333333333334,
+      159.33333333333334,
+      356.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA583001",
+    "name": "Pepsi 24/1 20 Oz Pet Box",
+    "image": "/static/products/aa583001.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 5,
+    "crop_rect_points": [
+      165.33333333333334,
+      136.66666666666666,
+      237.33333333333334,
+      357.3333333333333
+    ],
+    "previous_image": "https://bevmo.com/cdn/shop/files/c6db5138-288f-4f4f-9e9e-6e133d1f904f_dadfdf56-937d-48af-aaf4-2cf3a498134e.png?v=1720065074"
+  },
+  {
+    "sku": "BA020136",
+    "name": "Pepsi Zero 591ml ML PET X 24",
+    "image": "/static/products/ba020136.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 5,
+    "crop_rect_points": [
+      237.33333333333334,
+      136.66666666666666,
+      308.6666666666667,
+      357.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA829001",
+    "name": "Pepsi 1.25 Litros Pet",
+    "image": "/static/products/aa829001.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 5,
+    "crop_rect_points": [
+      317.3333333333333,
+      65.33333333333333,
+      404.0,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA819001",
+    "name": "Pepsi 2 Liters Pads",
+    "image": "/static/products/aa819001.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 5,
+    "crop_rect_points": [
+      407.3333333333333,
+      47.333333333333336,
+      520.6666666666666,
+      357.3333333333333
+    ],
+    "previous_image": "https://digitalcontent.api.tesco.com/v2/media/ghs/39541f82-54bc-4e74-a8f4-675b7e3f07ca/snapshotimagehandler_52057930.jpeg?h=540&w=540"
+  },
+  {
+    "sku": "AA583392",
+    "name": "Ting 20onz",
+    "image": "/static/products/aa583392.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=7",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 7,
+    "crop_rect_points": [
+      170.66666666666666,
+      142.66666666666666,
+      248.66666666666666,
+      360.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA829392",
+    "name": "1.25 Litres Pet Ting",
+    "image": "/static/products/aa829392.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=7",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 7,
+    "crop_rect_points": [
+      256.6666666666667,
+      70.66666666666667,
+      346.6666666666667,
+      360.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA819392",
+    "name": "Ting 2 Liters Pads",
+    "image": "/static/products/aa819392.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=7",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 7,
+    "crop_rect_points": [
+      358.6666666666667,
+      46.0,
+      466.0,
+      360.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA021160",
+    "name": "Ginger Beer 350 ML X 24",
+    "image": "/static/products/ba021160.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 9,
+    "crop_rect_points": [
+      133.33333333333334,
+      178.66666666666666,
+      190.0,
+      356.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA583601",
+    "name": "Gingerbr 20onz",
+    "image": "/static/products/aa583601.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 9,
+    "crop_rect_points": [
+      199.33333333333334,
+      140.66666666666666,
+      271.3333333333333,
+      356.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA025723",
+    "name": "Ginger Beer 1.25 Liters PET X12",
+    "image": "/static/products/ba025723.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 9,
+    "crop_rect_points": [
+      282.6666666666667,
+      70.0,
+      370.0,
+      356.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA819601",
+    "name": "Ginger Beer 2 Liters Pads",
+    "image": "/static/products/aa819601.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 9,
+    "crop_rect_points": [
+      378.0,
+      40.666666666666664,
+      486.0,
+      358.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA583391",
+    "name": "Grape 20onz",
+    "image": "/static/products/dg-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 D&G 591 mL flavour range shown; listing specifies the ordered flavour and case.",
+    "page": 11,
+    "crop_rect_points": [
+      53.333333333333336,
+      162.0,
+      292.0,
+      360.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA583600",
+    "name": "Cream Soda 20onz",
+    "image": "/static/products/dg-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 D&G 591 mL flavour range shown; listing specifies the ordered flavour and case.",
+    "page": 11,
+    "crop_rect_points": [
+      53.333333333333336,
+      162.0,
+      292.0,
+      360.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA583390",
+    "name": "Pineapple 20onz",
+    "image": "/static/products/dg-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 D&G 591 mL flavour range shown; listing specifies the ordered flavour and case.",
+    "page": 11,
+    "crop_rect_points": [
+      53.333333333333336,
+      162.0,
+      292.0,
+      360.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA583389",
+    "name": "Kolachamp 20onz",
+    "image": "/static/products/dg-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 D&G 591 mL flavour range shown; listing specifies the ordered flavour and case.",
+    "page": 11,
+    "crop_rect_points": [
+      53.333333333333336,
+      162.0,
+      292.0,
+      360.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA819390",
+    "name": "Pineapple 2 Liters Pads",
+    "image": "/static/products/aa819390.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 11,
+    "crop_rect_points": [
+      316.6666666666667,
+      69.33333333333333,
+      400.0,
+      358.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA819389",
+    "name": "Kola Champagne 2 Liters Pads",
+    "image": "/static/products/aa819389.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 11,
+    "crop_rect_points": [
+      399.3333333333333,
+      69.33333333333333,
+      480.6666666666667,
+      358.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA819391",
+    "name": "Grape 2 Liters Pads",
+    "image": "/static/products/aa819391.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 11,
+    "crop_rect_points": [
+      482.0,
+      69.33333333333333,
+      566.6666666666666,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA022281",
+    "name": "Seven Up 350 ML PET X 24",
+    "image": "/static/products/ba022281.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=13",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 13,
+    "crop_rect_points": [
+      116.66666666666667,
+      148.0,
+      188.66666666666666,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA583003",
+    "name": "7up 24/1 20 Oz Pet Box",
+    "image": "/static/products/aa583003.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=13",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 13,
+    "crop_rect_points": [
+      196.0,
+      75.33333333333333,
+      281.3333333333333,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA583231",
+    "name": "Mt Dew 24/1 20Oz Pet Box",
+    "image": "/static/products/aa583231.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=13",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 13,
+    "crop_rect_points": [
+      394.6666666666667,
+      69.33333333333333,
+      488.0,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA000553",
+    "name": "500 mL Crystal Punch Purified Water",
+    "image": "/static/products/ba000553.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=16",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 16,
+    "crop_rect_points": [
+      209.33333333333334,
+      131.33333333333334,
+      286.0,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA003158",
+    "name": "Crystal Punch 1.25 Liter Pet",
+    "image": "/static/products/ba003158.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=16",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 16,
+    "crop_rect_points": [
+      294.0,
+      67.33333333333333,
+      384.0,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA023134",
+    "name": "Flavour Splash Cran-Grape 350ml",
+    "image": "/static/products/ba023134.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 19,
+    "crop_rect_points": [
+      114.66666666666667,
+      194.0,
+      169.33333333333334,
+      356.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA005434",
+    "name": "OS Splash Cran Grape 1.25 LT PET",
+    "image": "/static/products/ba005434.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 19,
+    "crop_rect_points": [
+      318.6666666666667,
+      83.33333333333333,
+      399.3333333333333,
+      358.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA013347",
+    "name": "Flavour Splash Cran Grape 2L",
+    "image": "/static/products/ba013347.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 19,
+    "crop_rect_points": [
+      410.6666666666667,
+      41.333333333333336,
+      515.3333333333334,
+      358.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA016675",
+    "name": "OCEAN SPRAY 1L CRANBERRY",
+    "image": "/static/products/ocean-spray-1l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1 L cranberry and white cranberry shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      163.33333333333334,
+      176.66666666666666,
+      276.6666666666667,
+      360.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA016679",
+    "name": "OCEAN SPRAY 1L WCRANBERRY",
+    "image": "/static/products/ocean-spray-1l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1 L cranberry and white cranberry shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      163.33333333333334,
+      176.66666666666666,
+      276.6666666666667,
+      360.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA025480",
+    "name": "Tropics Orangeade 350ml",
+    "image": "/static/products/tropics-350ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 350 mL flavour range shown; listing specifies the ordered flavour.",
+    "page": 24,
+    "crop_rect_points": [
+      123.33333333333333,
+      249.33333333333334,
+      216.0,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA023135",
+    "name": "Tropics Fruit Punch 350ML PET X24",
+    "image": "/static/products/tropics-350ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 350 mL flavour range shown; listing specifies the ordered flavour.",
+    "page": 24,
+    "crop_rect_points": [
+      123.33333333333333,
+      249.33333333333334,
+      216.0,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA025300",
+    "name": "Tropics Peach Papaya 350ML PET X24",
+    "image": "/static/products/tropics-350ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 350 mL flavour range shown; listing specifies the ordered flavour.",
+    "page": 24,
+    "crop_rect_points": [
+      123.33333333333333,
+      249.33333333333334,
+      216.0,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA007646",
+    "name": "Gatorade Berry 350 Ml Pet x 24",
+    "image": "/static/products/ba007646.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 27,
+    "crop_rect_points": [
+      70.0,
+      248.66666666666666,
+      102.66666666666667,
+      350.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA007647",
+    "name": "Gatorade Fruit Punch 350 Ml Pet x 24",
+    "image": "/static/products/ba007647.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 27,
+    "crop_rect_points": [
+      102.0,
+      248.0,
+      134.0,
+      350.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA007650",
+    "name": "Gatorade Orange 350 Ml Pet x 24",
+    "image": "/static/products/ba007650.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 27,
+    "crop_rect_points": [
+      132.0,
+      248.66666666666666,
+      164.66666666666666,
+      350.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA007416",
+    "name": "Gatorade Berry JM 600 ml PET",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA004296",
+    "name": "Gatorade Grape 600 ml PET x 24",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA007412",
+    "name": "Gatorade Fruit Punch JM 600 ml PET x 24",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA007419",
+    "name": "Gatorade Orange 600 ml PETx24",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA007418",
+    "name": "Gatorade Lemon Lime 600 ml PETx24",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA018828",
+    "name": "GATORADE FRUIT PUNCH 1000 ML PET X12",
+    "image": "/static/products/ba018828.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 27,
+    "crop_rect_points": [
+      436.0,
+      156.66666666666666,
+      497.3333333333333,
+      350.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA018829",
+    "name": "GATORADE ORANGE 1000 ML PET X12",
+    "image": "/static/products/ba018829.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 27,
+    "crop_rect_points": [
+      497.3333333333333,
+      155.33333333333334,
+      562.0,
+      350.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA021147",
+    "name": "Adrenaline Power 350 ML PET",
+    "image": "/static/products/ba021147.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=29",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 29,
+    "crop_rect_points": [
+      213.33333333333334,
+      138.66666666666666,
+      287.3333333333333,
+      357.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA005435",
+    "name": "Adrenaline Power 591 ML PET",
+    "image": "/static/products/ba005435.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=29",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "page": 29,
+    "crop_rect_points": [
+      294.6666666666667,
+      70.0,
+      388.6666666666667,
+      358.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA026094",
+    "name": "Gatorade SCAP Fruit Punch 600ML PET x 25",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA026095",
+    "name": "Gatorade SCAP Berry 600ML PET x 26",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA026099",
+    "name": "Gatorade SCAP Lemon Lime 600ML PET x 28",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA026100",
+    "name": "Gatorade SCAP Orange 600ML PET x 29",
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "page": 27,
+    "crop_rect_points": [
+      174.0,
+      118.66666666666667,
+      428.0,
+      354.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA858561",
+    "name": "OS White Cranberry 15Oz Pet 24 un",
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "page": 22,
+    "crop_rect_points": [
+      23.333333333333332,
+      118.0,
+      160.66666666666666,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA858562",
+    "name": "OS White Cranberry Peach 15oz 24un",
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "page": 22,
+    "crop_rect_points": [
+      23.333333333333332,
+      118.0,
+      160.66666666666666,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA858563",
+    "name": "OS White Cranberry S/berry 15oz 24un",
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "page": 22,
+    "crop_rect_points": [
+      23.333333333333332,
+      118.0,
+      160.66666666666666,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA858887",
+    "name": "OS Cranberry Juice C/Tail 15Oz 24un",
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "page": 22,
+    "crop_rect_points": [
+      23.333333333333332,
+      118.0,
+      160.66666666666666,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA025732",
+    "name": "OS Cranberry Grape 15oz PET X24",
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "page": 22,
+    "crop_rect_points": [
+      23.333333333333332,
+      118.0,
+      160.66666666666666,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA113561",
+    "name": "OS White Cranberry 64oz Pet",
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      279.3333333333333,
+      55.333333333333336,
+      592.0,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA113562",
+    "name": "OS White Cranberry Peach 64oz",
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      279.3333333333333,
+      55.333333333333336,
+      592.0,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA113563",
+    "name": "OS White Cranberry Strawberry 64oz",
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      279.3333333333333,
+      55.333333333333336,
+      592.0,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA859887",
+    "name": "Ocean Spray Cranberry Juice 64oz Pet",
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      279.3333333333333,
+      55.333333333333336,
+      592.0,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA113888",
+    "name": "OS Cranberry Grape 64oz Pet",
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      279.3333333333333,
+      55.333333333333336,
+      592.0,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA113550",
+    "name": "OS Cranberry Cherry Juice 64oz",
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      279.3333333333333,
+      55.333333333333336,
+      592.0,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA113552",
+    "name": "OS Raspberry Juice Drink 64oz",
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "page": 22,
+    "crop_rect_points": [
+      279.3333333333333,
+      55.333333333333336,
+      592.0,
+      359.3333333333333
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA617247",
+    "name": "Trop Drink Fruit Punch 24/20oz",
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "page": 24,
+    "crop_rect_points": [
+      219.33333333333334,
+      160.66666666666666,
+      342.6666666666667,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA617256",
+    "name": "Trop Drk Orange Ade 24/20oz",
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "page": 24,
+    "crop_rect_points": [
+      219.33333333333334,
+      160.66666666666666,
+      342.6666666666667,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA617287",
+    "name": "Trop Drink Peach Papaya 24/20",
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "page": 24,
+    "crop_rect_points": [
+      219.33333333333334,
+      160.66666666666666,
+      342.6666666666667,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA617288",
+    "name": "Trop Drink Straw/Melon 24/20oz",
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "page": 24,
+    "crop_rect_points": [
+      219.33333333333334,
+      160.66666666666666,
+      342.6666666666667,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA617867",
+    "name": "Tropicana Grape 24/20oz. Pet",
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "page": 24,
+    "crop_rect_points": [
+      219.33333333333334,
+      160.66666666666666,
+      342.6666666666667,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA007867",
+    "name": "Tropicana Grape 2 Liters Pad",
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "page": 24,
+    "crop_rect_points": [
+      343.3333333333333,
+      62.666666666666664,
+      497.3333333333333,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA823247",
+    "name": "Tropicana Fruit Punch 2 Liters Pads",
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "page": 24,
+    "crop_rect_points": [
+      343.3333333333333,
+      62.666666666666664,
+      497.3333333333333,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA823256",
+    "name": "Tropicana Orangeade 2 Liters Pads",
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "page": 24,
+    "crop_rect_points": [
+      343.3333333333333,
+      62.666666666666664,
+      497.3333333333333,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA823287",
+    "name": "Tropicana Peach Papaya 2 Liters Pads",
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "page": 24,
+    "crop_rect_points": [
+      343.3333333333333,
+      62.666666666666664,
+      497.3333333333333,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "AA823288",
+    "name": "Tropicana S/Berry Melon 2 Liters Pads",
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "page": 24,
+    "crop_rect_points": [
+      343.3333333333333,
+      62.666666666666664,
+      497.3333333333333,
+      358.6666666666667
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA022375",
+    "name": "OS Flavor Splash Cranberry 591 ML",
+    "image": "/static/products/flavour-splash-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 Flavour Splash 591 mL cranberry and cran-grape range shown; listing specifies flavour.",
+    "page": 19,
+    "crop_rect_points": [
+      176.0,
+      152.0,
+      308.6666666666667,
+      358.0
+    ],
+    "previous_image": ""
+  },
+  {
+    "sku": "BA021337",
+    "name": "OS Flavor Splash Cran-Grape 591 ML",
+    "image": "/static/products/flavour-splash-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 Flavour Splash 591 mL cranberry and cran-grape range shown; listing specifies flavour.",
+    "page": 19,
+    "crop_rect_points": [
+      176.0,
+      152.0,
+      308.6666666666667,
+      358.0
+    ],
+    "previous_image": ""
+  }
+]

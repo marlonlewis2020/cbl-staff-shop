@@ -1,0 +1,2455 @@
+[
+  {
+    "sku": "AA583001",
+    "name": "Pepsi 24/1 20 Oz Pet Box",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 368000
+    },
+    "source_row": 4,
+    "image": "/static/products/aa583001.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 5
+  },
+  {
+    "sku": "AA583002",
+    "name": "Dt Pepsi 24/1 20 Oz Pet Box",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 368000
+    },
+    "source_row": 5
+  },
+  {
+    "sku": "AA583003",
+    "name": "7up 24/1 20 Oz Pet Box",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 368000
+    },
+    "source_row": 6,
+    "image": "/static/products/aa583003.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=13",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 13
+  },
+  {
+    "sku": "AA583231",
+    "name": "Mt Dew 24/1 20Oz Pet Box",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 368000
+    },
+    "source_row": 7,
+    "image": "/static/products/aa583231.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=13",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 13
+  },
+  {
+    "sku": "AA583392",
+    "name": "Ting 20onz",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 368000
+    },
+    "source_row": 8,
+    "image": "/static/products/aa583392.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=7",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 7
+  },
+  {
+    "sku": "AA583601",
+    "name": "Gingerbr 20onz",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 368000
+    },
+    "source_row": 9,
+    "image": "/static/products/aa583601.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 9
+  },
+  {
+    "sku": "AA583389",
+    "name": "Kolachamp 20onz",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 328000
+    },
+    "source_row": 10,
+    "image": "/static/products/dg-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 D&G 591 mL flavour range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 11
+  },
+  {
+    "sku": "AA583600",
+    "name": "Cream Soda 20onz",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 328000
+    },
+    "source_row": 11,
+    "image": "/static/products/dg-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 D&G 591 mL flavour range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 11
+  },
+  {
+    "sku": "AA583390",
+    "name": "Pineapple 20onz",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 328000
+    },
+    "source_row": 12,
+    "image": "/static/products/dg-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 D&G 591 mL flavour range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 11
+  },
+  {
+    "sku": "BA020136",
+    "name": "Pepsi Zero 591ml ML PET X 24",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 264000
+    },
+    "source_row": 13,
+    "image": "/static/products/ba020136.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 5
+  },
+  {
+    "sku": "AA583391",
+    "name": "Grape 20onz",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 328000
+    },
+    "source_row": 14,
+    "image": "/static/products/dg-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 D&G 591 mL flavour range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 11
+  },
+  {
+    "sku": "BA021158",
+    "name": "Pepsi 350ML",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238500
+    },
+    "source_row": 15,
+    "image": "/static/products/ba021158.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 5
+  },
+  {
+    "sku": "BA023094",
+    "name": "Pepsi Zero 350ml ML PET X 24",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238500
+    },
+    "source_row": 16
+  },
+  {
+    "sku": "BA021160",
+    "name": "Ginger Beer 350 ML X 24",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238500
+    },
+    "source_row": 17,
+    "image": "/static/products/ba021160.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 9
+  },
+  {
+    "sku": "BA022281",
+    "name": "Seven Up 350 ML PET X 24",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238500
+    },
+    "source_row": 18,
+    "image": "/static/products/ba022281.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=13",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 13
+  },
+  {
+    "sku": "AA020001",
+    "name": "Pepsi 500ML",
+    "category": "CSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 260000
+    },
+    "source_row": 19
+  },
+  {
+    "sku": "AA829001",
+    "name": "Pepsi 1.25 Litros Pet",
+    "category": "CSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 287500
+    },
+    "source_row": 20,
+    "image": "/static/products/aa829001.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 5
+  },
+  {
+    "sku": "BA025723",
+    "name": "Ginger Beer 1.25 Liters PET X12",
+    "category": "CSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 287500
+    },
+    "source_row": 21,
+    "image": "/static/products/ba025723.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 9
+  },
+  {
+    "sku": "AA829392",
+    "name": "1.25 Litres Pet Ting",
+    "category": "CSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 287500
+    },
+    "source_row": 22,
+    "image": "/static/products/aa829392.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=7",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 7
+  },
+  {
+    "sku": "AA819001",
+    "name": "Pepsi 2 Liters Pads",
+    "category": "CSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 287000
+    },
+    "source_row": 23,
+    "image": "/static/products/aa819001.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 5
+  },
+  {
+    "sku": "AA819392",
+    "name": "Ting 2 Liters Pads",
+    "category": "CSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 287000
+    },
+    "source_row": 24,
+    "image": "/static/products/aa819392.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=7",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 7
+  },
+  {
+    "sku": "AA819601",
+    "name": "Ginger Beer 2 Liters Pads",
+    "category": "CSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 287000
+    },
+    "source_row": 25,
+    "image": "/static/products/aa819601.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 9
+  },
+  {
+    "sku": "AA819389",
+    "name": "Kola Champagne 2 Liters Pads",
+    "category": "CSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 249000
+    },
+    "source_row": 26,
+    "image": "/static/products/aa819389.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 11
+  },
+  {
+    "sku": "AA819390",
+    "name": "Pineapple 2 Liters Pads",
+    "category": "CSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 249000
+    },
+    "source_row": 27,
+    "image": "/static/products/aa819390.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 11
+  },
+  {
+    "sku": "AA819391",
+    "name": "Grape 2 Liters Pads",
+    "category": "CSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 249000
+    },
+    "source_row": 28,
+    "image": "/static/products/aa819391.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=11",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 11
+  },
+  {
+    "sku": "AA778001",
+    "name": "Pepsi BIB 5  In Box",
+    "category": "CSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 632500
+    },
+    "source_row": 29
+  },
+  {
+    "sku": "AA778002",
+    "name": "Diet Pepsi BIB 5  In Box",
+    "category": "CSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 632500
+    },
+    "source_row": 30
+  },
+  {
+    "sku": "AA778003",
+    "name": "Seven Up BIB 5  In Box",
+    "category": "CSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 632500
+    },
+    "source_row": 31
+  },
+  {
+    "sku": "AA778389",
+    "name": "Kolachamp BIB 5  In Box",
+    "category": "CSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 632500
+    },
+    "source_row": 32
+  },
+  {
+    "sku": "AA778391",
+    "name": "Grape BIB 5  In Box",
+    "category": "CSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 632500
+    },
+    "source_row": 33
+  },
+  {
+    "sku": "AA778392",
+    "name": "Ting BIB 5 In Box",
+    "category": "CSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 632500
+    },
+    "source_row": 34
+  },
+  {
+    "sku": "AA778601",
+    "name": "Ginger Beer  BIB 5 In Box",
+    "category": "CSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 632500
+    },
+    "source_row": 35
+  },
+  {
+    "sku": "AA032395",
+    "name": "Essential 20 Onzas Shell",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 138000
+    },
+    "source_row": 36
+  },
+  {
+    "sku": "BA000553",
+    "name": "500 mL Crystal Punch Purified Water",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 115500
+    },
+    "source_row": 37,
+    "image": "/static/products/ba000553.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=16",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 16
+  },
+  {
+    "sku": "BA003158",
+    "name": "Crystal Punch 1.25 Liter Pet",
+    "category": "NCSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 115500
+    },
+    "source_row": 38,
+    "image": "/static/products/ba003158.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=16",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 16
+  },
+  {
+    "sku": "BA007412",
+    "name": "Gatorade Fruit Punch JM 600 ml PET x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 39,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA007416",
+    "name": "Gatorade Berry JM 600 ml PET",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 40,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA007417",
+    "name": "Gatorade Fierce Melon 600 ml PETx24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 41
+  },
+  {
+    "sku": "BA007418",
+    "name": "Gatorade Lemon Lime 600 ml PETx24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 42,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA007419",
+    "name": "Gatorade Orange 600 ml PETx24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 43,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA004296",
+    "name": "Gatorade Grape 600 ml PET x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 44,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA016519",
+    "name": "Gatorade Mango Mania 600 ml PET x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 45
+  },
+  {
+    "sku": "BA022454",
+    "name": "Gatorade Passion Fruit 600 ml x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 46
+  },
+  {
+    "sku": "BA007646",
+    "name": "Gatorade Berry 350 Ml Pet x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 355000
+    },
+    "source_row": 47,
+    "image": "/static/products/ba007646.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA007647",
+    "name": "Gatorade Fruit Punch 350 Ml Pet x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 355000
+    },
+    "source_row": 48,
+    "image": "/static/products/ba007647.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA007648",
+    "name": "Gatorade Grape 350 Ml Pet x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 355000
+    },
+    "source_row": 49
+  },
+  {
+    "sku": "BA007649",
+    "name": "Gatorade Lemon Lime 350 Ml Pet x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 355000
+    },
+    "source_row": 50
+  },
+  {
+    "sku": "BA007650",
+    "name": "Gatorade Orange 350 Ml Pet x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 355000
+    },
+    "source_row": 51,
+    "image": "/static/products/ba007650.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA018828",
+    "name": "GATORADE FRUIT PUNCH 1000 ML PET X12",
+    "category": "NCSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 338000
+    },
+    "source_row": 52,
+    "image": "/static/products/ba018828.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA018829",
+    "name": "GATORADE ORANGE 1000 ML PET X12",
+    "category": "NCSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 338000
+    },
+    "source_row": 53,
+    "image": "/static/products/ba018829.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA021147",
+    "name": "Adrenaline Power 350 ML PET",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 228000
+    },
+    "source_row": 54,
+    "image": "/static/products/ba021147.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=29",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 29
+  },
+  {
+    "sku": "BA005435",
+    "name": "Adrenaline Power 591 ML PET",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 335500
+    },
+    "source_row": 55,
+    "image": "/static/products/ba005435.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=29",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 29
+  },
+  {
+    "sku": "BA020065",
+    "name": "Adrenaline Blast 591 ML PET X 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 335500
+    },
+    "source_row": 56
+  },
+  {
+    "sku": "AA858561",
+    "name": "OS White Cranberry 15Oz Pet 24 un",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 700000
+    },
+    "source_row": 57,
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA858562",
+    "name": "OS White Cranberry Peach 15oz 24un",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 700000
+    },
+    "source_row": 58,
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA858563",
+    "name": "OS White Cranberry S/berry 15oz 24un",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 700000
+    },
+    "source_row": 59,
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA858887",
+    "name": "OS Cranberry Juice C/Tail 15Oz 24un",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 700000
+    },
+    "source_row": 60,
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "BA027878",
+    "name": "OS PINK CRANBBERRY 15 OZ PET X24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 700000
+    },
+    "source_row": 61
+  },
+  {
+    "sku": "BA025732",
+    "name": "OS Cranberry Grape 15oz PET X24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 700000
+    },
+    "source_row": 62,
+    "image": "/static/products/ocean-spray-445ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 445 mL (15 fl oz) range shown; listing specifies flavour and case quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "BA016679",
+    "name": "OCEAN SPRAY 1L WCRANBERRY",
+    "category": "NCSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 560000
+    },
+    "source_row": 63,
+    "image": "/static/products/ocean-spray-1l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1 L cranberry and white cranberry shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "BA016675",
+    "name": "OCEAN SPRAY 1L CRANBERRY",
+    "category": "NCSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 560000
+    },
+    "source_row": 64,
+    "image": "/static/products/ocean-spray-1l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1 L cranberry and white cranberry shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "BA023134",
+    "name": "Flavour Splash Cran-Grape 350ml",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 191000
+    },
+    "source_row": 65,
+    "image": "/static/products/ba023134.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 19
+  },
+  {
+    "sku": "BA022985",
+    "name": "Flavour Splash Cranberry 350ml",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 191000
+    },
+    "source_row": 66
+  },
+  {
+    "sku": "AA041084",
+    "name": "OS Flavor Splash Cran-Grape 600 ML PET",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238000
+    },
+    "source_row": 67
+  },
+  {
+    "sku": "BA006522",
+    "name": "Ocean Spray Cran Mango 600 Ml Pet x24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238000
+    },
+    "source_row": 68
+  },
+  {
+    "sku": "AA041893",
+    "name": "OS Flavor Splash Cranberry 600  ML PET",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238000
+    },
+    "source_row": 69
+  },
+  {
+    "sku": "BA000854",
+    "name": "OS Flavour Splash Strawberry  600 ml PET",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238000
+    },
+    "source_row": 70
+  },
+  {
+    "sku": "BA022375",
+    "name": "OS Flavor Splash Cranberry 591 ML",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238000
+    },
+    "source_row": 71,
+    "image": "/static/products/flavour-splash-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 Flavour Splash 591 mL cranberry and cran-grape range shown; listing specifies flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 19
+  },
+  {
+    "sku": "BA021337",
+    "name": "OS Flavor Splash Cran-Grape 591 ML",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 238000
+    },
+    "source_row": 72,
+    "image": "/static/products/flavour-splash-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 Flavour Splash 591 mL cranberry and cran-grape range shown; listing specifies flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 19
+  },
+  {
+    "sku": "BA005434",
+    "name": "OS Splash Cran Grape 1.25 LT PET",
+    "category": "NCSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 264000
+    },
+    "source_row": 73,
+    "image": "/static/products/ba005434.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 19
+  },
+  {
+    "sku": "BA005433",
+    "name": "Ocean Spray Splash Cranberry 1.25 LT PET",
+    "category": "NCSD",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 264000
+    },
+    "source_row": 74
+  },
+  {
+    "sku": "BA013347",
+    "name": "Flavour Splash Cran Grape 2L",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 225000
+    },
+    "source_row": 75,
+    "image": "/static/products/ba013347.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=19",
+    "image_note": "PCJ portfolio \u00b7 single bottle shown; order unit and pack quantity follow the product listing.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 19
+  },
+  {
+    "sku": "AA617247",
+    "name": "Trop Drink Fruit Punch 24/20oz",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 395000
+    },
+    "source_row": 76,
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA617256",
+    "name": "Trop Drk Orange Ade 24/20oz",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 395000
+    },
+    "source_row": 77,
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA617287",
+    "name": "Trop Drink Peach Papaya 24/20",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 395000
+    },
+    "source_row": 78,
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA617288",
+    "name": "Trop Drink Straw/Melon 24/20oz",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 395000
+    },
+    "source_row": 79,
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA617867",
+    "name": "Tropicana Grape 24/20oz. Pet",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 395000
+    },
+    "source_row": 80,
+    "image": "/static/products/tropics-591ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 591 mL (20 fl oz) range shown; listing specifies the ordered flavour and case.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA007867",
+    "name": "Tropicana Grape 2 Liters Pad",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 302000
+    },
+    "source_row": 81,
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA823247",
+    "name": "Tropicana Fruit Punch 2 Liters Pads",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 302000
+    },
+    "source_row": 82,
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA823256",
+    "name": "Tropicana Orangeade 2 Liters Pads",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 302000
+    },
+    "source_row": 83,
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA823287",
+    "name": "Tropicana Peach Papaya 2 Liters Pads",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 302000
+    },
+    "source_row": 84,
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA823288",
+    "name": "Tropicana S/Berry Melon 2 Liters Pads",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 302000
+    },
+    "source_row": 85,
+    "image": "/static/products/tropics-2l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 2 L flavour range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "AA786247",
+    "name": "TR F/PUN BIB5 BOX",
+    "category": "NCSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 846500
+    },
+    "source_row": 86
+  },
+  {
+    "sku": "AA786256",
+    "name": "TR O/A  BIB5 BOX",
+    "category": "NCSD",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 846500
+    },
+    "source_row": 87
+  },
+  {
+    "sku": "BA023189",
+    "name": "Gatorade Energy Orange 350 Ml",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 553000
+    },
+    "source_row": 88
+  },
+  {
+    "sku": "BA023190",
+    "name": "Gatorade Energy Fierce Berry 350 Ml",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 553000
+    },
+    "source_row": 89
+  },
+  {
+    "sku": "BA025077",
+    "name": "Gatorade Surt 600ML SP Pet 24pk",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 496000
+    },
+    "source_row": 90
+  },
+  {
+    "sku": "BA026093",
+    "name": "Gatorade SCAP Grape 600ML PET x 24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 91
+  },
+  {
+    "sku": "BA026094",
+    "name": "Gatorade SCAP Fruit Punch 600ML PET x 25",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 92,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA026095",
+    "name": "Gatorade SCAP Berry 600ML PET x 26",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 93,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA026096",
+    "name": "Gatorade SCAP Fierce Melon 600ML PET x 27",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 94
+  },
+  {
+    "sku": "BA026099",
+    "name": "Gatorade SCAP Lemon Lime 600ML PET x 28",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 95,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA026100",
+    "name": "Gatorade SCAP Orange 600ML PET x 29",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 96,
+    "image": "/static/products/gatorade-600ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "image_note": "PCJ portfolio \u00b7 Gatorade 600 mL range shown; listing specifies flavour, cap style and pack quantity.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 27
+  },
+  {
+    "sku": "BA026101",
+    "name": "Gatorade SCAP PFruit 600ML PET x 30",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 476000
+    },
+    "source_row": 97
+  },
+  {
+    "sku": "AA113561",
+    "name": "OS White Cranberry 64oz Pet",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 839500
+    },
+    "source_row": 98,
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA113562",
+    "name": "OS White Cranberry Peach 64oz",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 839500
+    },
+    "source_row": 99,
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA113563",
+    "name": "OS White Cranberry Strawberry 64oz",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 839500
+    },
+    "source_row": 100,
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA859887",
+    "name": "Ocean Spray Cranberry Juice 64oz Pet",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 839500
+    },
+    "source_row": 101,
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA113888",
+    "name": "OS Cranberry Grape 64oz Pet",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 839500
+    },
+    "source_row": 102,
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA113550",
+    "name": "OS Cranberry Cherry Juice 64oz",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 839500
+    },
+    "source_row": 103,
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "AA113552",
+    "name": "OS Raspberry Juice Drink 64oz",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 839500
+    },
+    "source_row": 104,
+    "image": "/static/products/ocean-spray-189l-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "image_note": "PCJ portfolio \u00b7 Ocean Spray 1.89 L (64 fl oz) range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 22
+  },
+  {
+    "sku": "BA025480",
+    "name": "Tropics Orangeade 350ml",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 256000
+    },
+    "source_row": 105,
+    "image": "/static/products/tropics-350ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 350 mL flavour range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "BA023135",
+    "name": "Tropics Fruit Punch 350ML PET X24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 256000
+    },
+    "source_row": 106,
+    "image": "/static/products/tropics-350ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 350 mL flavour range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "BA025300",
+    "name": "Tropics Peach Papaya 350ML PET X24",
+    "category": "NCSD",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 256000
+    },
+    "source_row": 107,
+    "image": "/static/products/tropics-350ml-range.png",
+    "image_source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "image_note": "PCJ portfolio \u00b7 Tropics 350 mL flavour range shown; listing specifies the ordered flavour.",
+    "image_origin": "supplied_pcj_portfolio",
+    "image_source_page": 24
+  },
+  {
+    "sku": "BA026199",
+    "name": "OS 100% Juice Cranberry 64 oz PET X8",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 857000
+    },
+    "source_row": 108
+  },
+  {
+    "sku": "BA026200",
+    "name": "OS 100% Juice Grapefruit 60 oz PET X8",
+    "category": "NCSD",
+    "pack_quantity": 8,
+    "prices": {
+      "Case": 857000
+    },
+    "source_row": 109
+  },
+  {
+    "sku": "AA530720",
+    "name": "RED STRIPE",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 483280
+    },
+    "source_row": 110
+  },
+  {
+    "sku": "AA539720",
+    "name": "RED STRIPE 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 471280
+    },
+    "source_row": 111
+  },
+  {
+    "sku": "AA004720",
+    "name": "RED STRIPE CANS 330ML",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 468050
+    },
+    "source_row": 112
+  },
+  {
+    "sku": "BA026226",
+    "name": "RED STRIPE Can Tray 24x33cl LTO JM",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 468050
+    },
+    "source_row": 113
+  },
+  {
+    "sku": "AA537719",
+    "name": "RED  STRIPE DRAUGHT 30L",
+    "category": "BREWED",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 906750
+    },
+    "source_row": 114
+  },
+  {
+    "sku": "AA535721",
+    "name": "RED STRIPE LIGHT",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 483280
+    },
+    "source_row": 115
+  },
+  {
+    "sku": "AA534721",
+    "name": "RED STRIPE LIGHT 6PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 471280
+    },
+    "source_row": 116
+  },
+  {
+    "sku": "BA024750",
+    "name": "RED STRIPE LIGHT CANS 330ML",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 428030
+    },
+    "source_row": 117
+  },
+  {
+    "sku": "AA537776",
+    "name": "RED STRIPE LIGHT DRAUGHT 30L",
+    "category": "BREWED",
+    "pack_quantity": 1,
+    "prices": {
+      "Case": 916750
+    },
+    "source_row": 118
+  },
+  {
+    "sku": "BA003414",
+    "name": "RED STRIPE SORREL",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 550900
+    },
+    "source_row": 119,
+    "image": "https://iconmegastore.com/cdn/shop/products/REDSTRIPELIGHTSORREL275ML_600x.png?v=1641941791",
+    "image_source": "https://iconmegastore.com/products/red-stripe-light-sorrel-275ml",
+    "image_note": "Red Stripe Sorrel 275 mL; individual bottle shown"
+  },
+  {
+    "sku": "BA004918",
+    "name": "RED STRIPE SORREL 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 538900
+    },
+    "source_row": 120
+  },
+  {
+    "sku": "BA003695",
+    "name": "RED STRIPE LEMON",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 550900
+    },
+    "source_row": 121
+  },
+  {
+    "sku": "BA004917",
+    "name": "RED STRIPE LEMON 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 538900
+    },
+    "source_row": 122
+  },
+  {
+    "sku": "BA008105",
+    "name": "RED STRIPE MELON",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 550900
+    },
+    "source_row": 123
+  },
+  {
+    "sku": "BA011109",
+    "name": "RED STRIPE MELON 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 538900
+    },
+    "source_row": 124
+  },
+  {
+    "sku": "BA025034",
+    "name": "RED STRIPE MANGO",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 550900
+    },
+    "source_row": 125,
+    "image": "https://caribshopper.com/cdn/shop/files/red-stripe-mango-beer-275ml-12-pack-caribshopper-4506198_1080x.jpg?v=1761212078",
+    "image_source": "https://caribshopper.com/products/red-stripe-mango-beer-275ml-12-pack",
+    "image_note": "Red Stripe Mango 275 mL; single bottle shown, case quantity differs from source listing"
+  },
+  {
+    "sku": "BA025942",
+    "name": "RED STRIPE MANGO 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 538900
+    },
+    "source_row": 126
+  },
+  {
+    "sku": "BA020081",
+    "name": "RED STRIPE LEMON 330ML CANS",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 661250
+    },
+    "source_row": 127
+  },
+  {
+    "sku": "BA020080",
+    "name": "RED STRIPE SORREL 330ML CANS",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 661250
+    },
+    "source_row": 128
+  },
+  {
+    "sku": "BA025947",
+    "name": "RED STRIPE MANGO 330ML CANS",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 661250
+    },
+    "source_row": 129
+  },
+  {
+    "sku": "AA470711",
+    "name": "HEINEKEN BEER CRATE - 330ml",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 659345
+    },
+    "source_row": 130
+  },
+  {
+    "sku": "AA471711",
+    "name": "HEINEKEN 6 PACK - 330ml",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 647345
+    },
+    "source_row": 131
+  },
+  {
+    "sku": "BA005464",
+    "name": "HEINEKEN BEER CRATE - 250ml",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 551705
+    },
+    "source_row": 132
+  },
+  {
+    "sku": "BA018201",
+    "name": "HEINEKEN CAN 330ML",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 587305
+    },
+    "source_row": 133
+  },
+  {
+    "sku": "BA013340",
+    "name": "HEINEKEN 0.0",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 526480
+    },
+    "source_row": 134
+  },
+  {
+    "sku": "AA531705",
+    "name": "DRAGON STOUT",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 537675
+    },
+    "source_row": 135,
+    "image": "https://mcgrocer.com/cdn/shop/files/dragon-stout-bottle-284ml-41382519734510.jpg?v=1739294209",
+    "image_source": "https://mcgrocer.com/products/dragon-stout-bottle-284ml",
+    "image_note": "Dragon Stout 284 mL; individual bottle shown"
+  },
+  {
+    "sku": "BA003268",
+    "name": "DRAGON STOUT 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 525675
+    },
+    "source_row": 136
+  },
+  {
+    "sku": "BA014679",
+    "name": "DRAGON STOUT SPITFIRE 284 ML  - CRATES",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 579190
+    },
+    "source_row": 137
+  },
+  {
+    "sku": "AA535708",
+    "name": "GUINNESS STOUT",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 627375
+    },
+    "source_row": 138,
+    "image": "https://sweetjamaicashopping.com/cdn/shop/files/GUINNESS-STOUT-275ML_301b35f5-d3d0-4b18-899c-5bdff2af3925.jpg?v=1726849954",
+    "image_source": "https://sweetjamaicashopping.com/products/guinness-stout-275ml-set-of-3",
+    "image_note": "Guinness Stout 275 mL; individual bottle shown"
+  },
+  {
+    "sku": "AA534707",
+    "name": "GUINNESS 6PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 615375
+    },
+    "source_row": 139
+  },
+  {
+    "sku": "BA013193",
+    "name": "GUINNESS SMOOTH - CRATE",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 580340
+    },
+    "source_row": 140
+  },
+  {
+    "sku": "BA013194",
+    "name": "GUINNESS SMOOTH 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 568340
+    },
+    "source_row": 141
+  },
+  {
+    "sku": "AA643714",
+    "name": "MALTA",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 473735
+    },
+    "source_row": 142
+  },
+  {
+    "sku": "AA641714",
+    "name": "MALTA 6PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 461735
+    },
+    "source_row": 143,
+    "image": "https://caribshopper.com/cdn/shop/products/dg-malta-original-caribshopper-326017_1080x.jpg?v=1762528682",
+    "image_source": "https://caribshopper.com/products/d-g-malta-original-10oz-6-pack",
+    "image_note": "D&G Malta 284 mL six-pack pictured; ordering unit and case quantity are defined by catalogue"
+  },
+  {
+    "sku": "BA005186",
+    "name": "MALTA  330ML CAN",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 455400
+    },
+    "source_row": 144
+  },
+  {
+    "sku": "BA000445",
+    "name": "SMIRNOFF ICE GREEN APPLE - CRATES",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 588620
+    },
+    "source_row": 145
+  },
+  {
+    "sku": "BA000444",
+    "name": "SMIRNOFF ICE GREEN APPLE 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 576620
+    },
+    "source_row": 146
+  },
+  {
+    "sku": "AA503723",
+    "name": "SMIRNOFF ICE  REDBERRY",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 588620
+    },
+    "source_row": 147
+  },
+  {
+    "sku": "AA502723",
+    "name": "SMIRNOFF ICE REDBERRY 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 576620
+    },
+    "source_row": 148
+  },
+  {
+    "sku": "BA006084",
+    "name": "SMIRNOFF ICE GUARANA CRATE",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 588620
+    },
+    "source_row": 149
+  },
+  {
+    "sku": "BA004715",
+    "name": "SMIRNOFF ICE GUARANA 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 576620
+    },
+    "source_row": 150
+  },
+  {
+    "sku": "BA016806",
+    "name": "CARIB",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 402730
+    },
+    "source_row": 151
+  },
+  {
+    "sku": "BA019278",
+    "name": "CARIB 6 PK",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 402730
+    },
+    "source_row": 152
+  },
+  {
+    "sku": "BA019891",
+    "name": "RUM STRIPE CRANBERRY",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 591100
+    },
+    "source_row": 153
+  },
+  {
+    "sku": "BA023994",
+    "name": "RUM STRIPE GRAPEFRUIT",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 591100
+    },
+    "source_row": 154
+  },
+  {
+    "sku": "BA023177",
+    "name": "ROYAL JAMAICAN SORREL",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 645610
+    },
+    "source_row": 155
+  },
+  {
+    "sku": "BA023178",
+    "name": "ROYAL JAMAICAN GINGER",
+    "category": "BREWED",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 645610
+    },
+    "source_row": 156
+  },
+  {
+    "sku": "AA505754",
+    "name": "SMIRNOFF VODKA 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 3800520,
+      "Bottle": 316710
+    },
+    "source_row": 157
+  },
+  {
+    "sku": "AA507754",
+    "name": "SMIRNOFF VODKA 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 2931120,
+      "Bottle": 244260
+    },
+    "source_row": 158,
+    "image": "https://bodegasalianza.vtexassets.com/arquivos/ids/181564/24751-1.jpg?v=638851994705000000",
+    "image_source": "https://www.bodegasalianza.com/vodka-smirnoff-24751/p",
+    "image_note": "Smirnoff No. 21 750 mL; regional packaging may vary"
+  },
+  {
+    "sku": "AA503754",
+    "name": "SMIRNOFF VODKA 200ML",
+    "category": "SPIRITS",
+    "pack_quantity": 48,
+    "prices": {
+      "Case": 3814320,
+      "Bottle": 79465
+    },
+    "source_row": 159
+  },
+  {
+    "sku": "AA502749",
+    "name": "SMIRNOFF APPLE VODKA 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 3309240,
+      "Bottle": 275770
+    },
+    "source_row": 160
+  },
+  {
+    "sku": "AA503755",
+    "name": "SMIRNOFF GREEN APPLE 200 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 48,
+    "prices": {
+      "Case": 4266960,
+      "Bottle": 88895
+    },
+    "source_row": 161
+  },
+  {
+    "sku": "AA502727",
+    "name": "CIROC 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 12476580,
+      "Bottle": 1039715
+    },
+    "source_row": 162
+  },
+  {
+    "sku": "AA512778",
+    "name": "CIROC COCONUT 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 12476580,
+      "Bottle": 1039715
+    },
+    "source_row": 163
+  },
+  {
+    "sku": "AA512779",
+    "name": "CIROC REDBERRY 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 12476580,
+      "Bottle": 1039715
+    },
+    "source_row": 164
+  },
+  {
+    "sku": "BA000539",
+    "name": "CIROC PEACH 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 12476580,
+      "Bottle": 1039715
+    },
+    "source_row": 165
+  },
+  {
+    "sku": "AA512780",
+    "name": "KETEL ONE VODKA 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 10390020,
+      "Bottle": 865835
+    },
+    "source_row": 166
+  },
+  {
+    "sku": "AA502780",
+    "name": "KETEL ONE VODKA 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 8896860,
+      "Bottle": 741405
+    },
+    "source_row": 167
+  },
+  {
+    "sku": "AA514732",
+    "name": "JOHNNIE WALKER BLACK 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 13085160,
+      "Bottle": 1090430
+    },
+    "source_row": 168
+  },
+  {
+    "sku": "AA515732",
+    "name": "JOHNNIE WALKER BLACK 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 9549600,
+      "Bottle": 795800
+    },
+    "source_row": 169
+  },
+  {
+    "sku": "BA018559",
+    "name": "JOHNNIE WALKER BLACK 375 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 9505440,
+      "Bottle": 396060
+    },
+    "source_row": 170
+  },
+  {
+    "sku": "BA003633",
+    "name": "JOHNNIE WALKER BLACK 200 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 5158440,
+      "Bottle": 214935
+    },
+    "source_row": 171
+  },
+  {
+    "sku": "AA514736",
+    "name": "JOHNNIE WALKER RED 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 7144260,
+      "Bottle": 595355
+    },
+    "source_row": 172
+  },
+  {
+    "sku": "AA515736",
+    "name": "JOHNNIE WALKER RED 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 4694760,
+      "Bottle": 391230
+    },
+    "source_row": 173
+  },
+  {
+    "sku": "BA018558",
+    "name": "JOHNNIE WALKER RED 375 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 4377360,
+      "Bottle": 182390
+    },
+    "source_row": 174
+  },
+  {
+    "sku": "BA003632",
+    "name": "JOHNNIE WALKER RED 200 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 2754480,
+      "Bottle": 114770
+    },
+    "source_row": 175
+  },
+  {
+    "sku": "AA515733",
+    "name": "JOHNNIE WALKER BLUE LABEL 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 36949500,
+      "Bottle": 6158250
+    },
+    "source_row": 176
+  },
+  {
+    "sku": "BA024130",
+    "name": "JOHNNIE  WALKER 18 YO 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 12555930,
+      "Bottle": 2092655
+    },
+    "source_row": 177
+  },
+  {
+    "sku": "BA000542",
+    "name": "JOHNNIE WALKER GOLD RESERVE 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 8476650,
+      "Bottle": 1412775
+    },
+    "source_row": 178
+  },
+  {
+    "sku": "BA000952",
+    "name": "CROWN ROYAL 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 12693240,
+      "Bottle": 1057770
+    },
+    "source_row": 179
+  },
+  {
+    "sku": "BA022832",
+    "name": "CROWN ROYAL APPLE 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 12693240,
+      "Bottle": 1057770
+    },
+    "source_row": 180
+  },
+  {
+    "sku": "AA525724",
+    "name": "BAILEYS 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 5478600,
+      "Bottle": 456550
+    },
+    "source_row": 181
+  },
+  {
+    "sku": "AA512724",
+    "name": "BAILEYS 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 4360800,
+      "Bottle": 363400
+    },
+    "source_row": 182,
+    "image": "https://barbank.com/cdn/shop/products/086767210067-Baileys-Original-750Ml-Front-scaled.jpg?v=1692645575",
+    "image_source": "https://barbank.com/products/baileys-irish-cream-liqueur",
+    "image_note": "Baileys Original 750 mL; single bottle shown"
+  },
+  {
+    "sku": "BA023362",
+    "name": "BAILEYS STRAWBERRY 700ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 4360800,
+      "Bottle": 363400
+    },
+    "source_row": 183
+  },
+  {
+    "sku": "AA524724",
+    "name": "BAILEYS 375ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 2194200,
+      "Bottle": 182850
+    },
+    "source_row": 184
+  },
+  {
+    "sku": "AA528724",
+    "name": "BAILEYS 200ML",
+    "category": "SPIRITS",
+    "pack_quantity": 24,
+    "prices": {
+      "Case": 2539200,
+      "Bottle": 105800
+    },
+    "source_row": 185
+  },
+  {
+    "sku": "BA025396",
+    "name": "BAILEYS COLADA 700ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 2180400,
+      "Bottle": 363400
+    },
+    "source_row": 186
+  },
+  {
+    "sku": "AA523729",
+    "name": "GORDON'S DRY GIN 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 4333200,
+      "Bottle": 361100
+    },
+    "source_row": 187
+  },
+  {
+    "sku": "BA022840",
+    "name": "GORDON'S PINK GIN 700ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 2811060,
+      "Bottle": 468510
+    },
+    "source_row": 188
+  },
+  {
+    "sku": "AA525731",
+    "name": "TANQUERAY GIN 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 7650720,
+      "Bottle": 637560
+    },
+    "source_row": 189
+  },
+  {
+    "sku": "AA523731",
+    "name": "TANQUERAY GIN 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 6491520,
+      "Bottle": 540960
+    },
+    "source_row": 190
+  },
+  {
+    "sku": "BA022935",
+    "name": "TANQUERAY TEN 1L",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 13446720,
+      "Bottle": 1120560
+    },
+    "source_row": 191
+  },
+  {
+    "sku": "AA509762",
+    "name": "DON JULIO BLANCO 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 8466300,
+      "Bottle": 1411050
+    },
+    "source_row": 192
+  },
+  {
+    "sku": "AA509763",
+    "name": "DON JULIO REPASADO 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 9618600,
+      "Bottle": 1603100
+    },
+    "source_row": 193
+  },
+  {
+    "sku": "AA509761",
+    "name": "DON JULIO ANEJO 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 10370700,
+      "Bottle": 1728450
+    },
+    "source_row": 194
+  },
+  {
+    "sku": "BA022307",
+    "name": "DON JULIO 1942",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 31050000,
+      "Bottle": 5175000
+    },
+    "source_row": 195
+  },
+  {
+    "sku": "BA020238",
+    "name": "CASAMIGOS BLANCO 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 9252210,
+      "Bottle": 1542035
+    },
+    "source_row": 196
+  },
+  {
+    "sku": "BA021646",
+    "name": "CASAMIGOS REPOSADO 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 10541820,
+      "Bottle": 1756970
+    },
+    "source_row": 197
+  },
+  {
+    "sku": "BA021647",
+    "name": "CASAMIGOS ANEJO 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 11331180,
+      "Bottle": 1888530
+    },
+    "source_row": 198
+  },
+  {
+    "sku": "AA519980",
+    "name": "D&G RUM 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 2594400,
+      "Bottle": 216200
+    },
+    "source_row": 199
+  },
+  {
+    "sku": "AA520980",
+    "name": "D&G RUM  200 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 48,
+    "prices": {
+      "Case": 3361680,
+      "Bottle": 70035
+    },
+    "source_row": 200
+  },
+  {
+    "sku": "BA008104",
+    "name": "D&G SORREL RUM 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 12,
+    "prices": {
+      "Case": 2405340,
+      "Bottle": 200445
+    },
+    "source_row": 201,
+    "image": "https://sweetjamaicashopping.com/cdn/shop/files/DG_Sorrel_Rum_750ml__92009_zoom__62077.jpg?v=1726845248",
+    "image_source": "https://sweetjamaicashopping.com/products/d-g-sorrel-rum",
+    "image_note": "D&G Sorrel Rum 750 mL; individual bottle shown"
+  },
+  {
+    "sku": "BA011112",
+    "name": "D&G SORREL RUM 200ML",
+    "category": "SPIRITS",
+    "pack_quantity": 48,
+    "prices": {
+      "Case": 3074640,
+      "Bottle": 64055
+    },
+    "source_row": 202
+  },
+  {
+    "sku": "AA520742",
+    "name": "GOLD LABEL RUM 200ML",
+    "category": "SPIRITS",
+    "pack_quantity": 48,
+    "prices": {
+      "Case": 2042400,
+      "Bottle": 42550
+    },
+    "source_row": 203
+  },
+  {
+    "sku": "AA519746",
+    "name": "ZACAPA XO 750ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 22539540,
+      "Bottle": 3756590
+    },
+    "source_row": 204
+  },
+  {
+    "sku": "AA519745",
+    "name": "ZACAPA 23 750 ML",
+    "category": "SPIRITS",
+    "pack_quantity": 6,
+    "prices": {
+      "Case": 10396920,
+      "Bottle": 1732820
+    },
+    "source_row": 205
+  }
+]

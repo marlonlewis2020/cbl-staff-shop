@@ -1,0 +1,288 @@
+{
+  "BIB": {
+    "image": "/static/families/bib.jpg",
+    "source": "https://www.ebay.com/itm/365238592063",
+    "download_url": "https://i.ebayimg.com/images/g/R5EAAOSwg49nOPe1/s-l1200.jpg",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      1200,
+      1200
+    ]
+  },
+  "Carib": {
+    "image": "/static/families/carib.png",
+    "source": "https://halftimebeverage.com/carib-lager-4908",
+    "download_url": "https://halftimebeverage.com/media/catalog/product/cache/f3020b7489dcfc4d1d147cf4dad07b7f/c/a/carib.png",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      700,
+      700
+    ]
+  },
+  "Essential": {
+    "image": "/static/families/essential.jpg",
+    "source": "https://loshusansupermarket.com/products/AQUA-ESSENTIAL-WATER-20oz.html",
+    "download_url": "https://loshusansupermarket.com/product_images/d/042/Aqua_Essentia_Water_600ml_20oz__28656_zoom.jpg",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      750,
+      750
+    ]
+  },
+  "Gin": {
+    "image": "/static/families/gin.jpg",
+    "source": "https://groceries.morrisons.com/products/tanqueray-london-dry-gin/101528111",
+    "download_url": "https://groceries.morrisons.com/images-v3/4b85987b-1398-4173-a0c1-3546047c9d74/8c91cfb9-e847-44a3-b0fc-83c9f3e19758/1280x1280.jpg",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      1280,
+      1280
+    ]
+  },
+  "Heineken": {
+    "image": "/static/families/heineken.png",
+    "source": "https://bevmo.com/products/133371",
+    "download_url": "https://bevmo.com/cdn/shop/files/a1784f8e-53f4-4f8e-95c7-5030ec4e92ff_58cf9530-0abc-4e3e-b65c-3c51b51f1699.png?v=1721973231",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      800,
+      800
+    ]
+  },
+  "Royal Jamaican": {
+    "image": "/static/families/royal-jamaican.jpg",
+    "source": "https://www.royaljamaican.com/pages/products.html",
+    "download_url": "https://www.royaljamaican.com/images/product_images/BEER_ICON.jpg",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      400,
+      500
+    ]
+  },
+  "Rum Stripe": {
+    "image": "/static/families/rum-stripe.webp",
+    "source": "https://www.bellabearjm.com/product-page/red-stripe-canned-cocktails",
+    "download_url": "https://static.wixstatic.com/media/b8aab9_00bb1db5f8904208a7343ff4579277d3~mv2.webp/v1/fit/w_500%2Ch_500%2Cq_90/file.webp",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      500,
+      500
+    ]
+  },
+  "Smirnoff Ice": {
+    "image": "/static/families/smirnoff-ice.jpg",
+    "source": "https://western-wholesale.com/products/smirnoff-ice",
+    "download_url": "https://western-wholesale.com/cdn/shop/products/Smirnoff-Ice_grande.jpg?v=1616089089",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      600,
+      600
+    ]
+  },
+  "Tequila": {
+    "image": "/static/families/tequila.png",
+    "source": "https://bevmo.com/products/7938",
+    "download_url": "https://bevmo.com/cdn/shop/files/ed9b9153-3111-4019-a560-cc547c818f94-background_removed.png?v=1771358558",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      800,
+      800
+    ]
+  },
+  "Whisky": {
+    "image": "/static/families/whisky.png",
+    "source": "https://shop.royalwinemerchants.com/johnnie-walker-black-label-blend-scotch-12-year.html",
+    "download_url": "https://cdn.shoplightspeed.com/shops/643460/files/31892964/1652x1652x2/spirits-johnnie-walker-black-label-scotch-whisky-7.jpg",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      1652,
+      1652
+    ]
+  },
+  "Guinness": {
+    "image": "/static/families/guinness.jpg",
+    "source": "https://loshusansupermarket.com/products/GUINNESS-STOUT-275ml.html",
+    "download_url": "https://loshusansupermarket.com/product_images/x/292/Guiness_Stout_275ml__00048_std.jpg",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      500,
+      500
+    ]
+  },
+  "Malta": {
+    "image": "/static/families/malta.png",
+    "source": "https://iconmegastore.com/products/malta-bottle-284ml",
+    "download_url": "https://iconmegastore.com/cdn/shop/products/MALTABOTTLE284ML_600x.png?v=1641862208",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      600,
+      600
+    ]
+  },
+  "Red Stripe": {
+    "image": "/static/families/red-stripe.png",
+    "source": "https://shop.jamaicasfinestcocktails.com/products/red-stripe",
+    "download_url": "https://shop.jamaicasfinestcocktails.com/cdn/shop/products/RedStripeInstaVer.png?v=1637420342",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      1080,
+      1080
+    ]
+  },
+  "Rum": {
+    "image": "/static/families/rum.jpg",
+    "source": "https://www.portofcalldutyfreeja.com/products/d-g-sorrel-rum-liqueur",
+    "download_url": "https://www.portofcalldutyfreeja.com/cdn/shop/files/173_c6b0929a-ee83-47b8-a856-c761eecee722_2400x.png?v=1759952356",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      1080,
+      1080
+    ]
+  },
+  "Vodka": {
+    "image": "/static/families/vodka.jpg",
+    "source": "https://mrliquor.com.au/products/smirnoff-vodka-700ml",
+    "download_url": "https://mrliquor.com.au/cdn/shop/products/Smirnoff_No.21_Red_Label_Vodka_700ml-1_1200x1200.jpg?v=1573617771",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      1200,
+      1200
+    ]
+  },
+  "Dragon": {
+    "image": "/static/families/dragon.png",
+    "source": "https://www.dragonstout.com/",
+    "download_url": "https://images.ctfassets.net/53papetlzlr7/3ThEpvIrY5PFxCqSP79NUt/f7c6b28c4fc6706d6740ef84db60e7bf/Dragon_Stout_product_image_bottle_400x533px.png?w=480",
+    "origin": "online",
+    "note": "Product-family reference image; actual brand, flavour, size and packaging follow your selected product.",
+    "size": [
+      400,
+      533
+    ]
+  },
+  "7UP": {
+    "image": "/static/families/7up.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=13",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      256,
+      852
+    ]
+  },
+  "Adrenaline": {
+    "image": "/static/families/adrenaline.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=29",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      222,
+      656
+    ]
+  },
+  "Baileys": {
+    "image": "/static/families/baileys.jpg",
+    "source": "https://barbank.com/products/baileys-irish-cream-liqueur",
+    "origin": "existing_catalogue",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      2560,
+      2560
+    ]
+  },
+  "Crystal Punch": {
+    "image": "/static/families/crystal-punch.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=16",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      230,
+      682
+    ]
+  },
+  "D&G": {
+    "image": "/static/families/d-g.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=9",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      216,
+      648
+    ]
+  },
+  "Gatorade": {
+    "image": "/static/families/gatorade.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=27",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      762,
+      706
+    ]
+  },
+  "Mountain Dew": {
+    "image": "/static/families/mountain-dew.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=13",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      280,
+      870
+    ]
+  },
+  "Ocean Spray": {
+    "image": "/static/families/ocean-spray.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=22",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      412,
+      724
+    ]
+  },
+  "Pepsi": {
+    "image": "/static/families/pepsi.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=5",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      216,
+      662
+    ]
+  },
+  "Ting": {
+    "image": "/static/families/ting.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=7",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      234,
+      652
+    ]
+  },
+  "Tropicana": {
+    "image": "/static/families/tropicana.png",
+    "source": "/static/catalogues/PCJ_Product_Portfolio_2026.pdf#page=24",
+    "origin": "supplied_pcj_portfolio",
+    "note": "Representative family image; selected product, flavour, size and packaging are authoritative.",
+    "size": [
+      370,
+      594
+    ]
+  }
+}

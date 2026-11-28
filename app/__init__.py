@@ -1,0 +1,416 @@
+import os, json, secrets, sqlite3, uuid, hashlib, re
+from itsdangerous import URLSafeTimedSerializer, BadSignature
+from pathlib import Path
+from datetime import timedelta, date, datetime
+from functools import wraps
+from flask import Flask, session, request, jsonify, render_template, redirect, abort, send_file, flash
+from flask_wtf.csrf import CSRFProtect
+from flask_session import Session
+from dotenv import load_dotenv
+from .domain import LOCATIONS, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category
+ROOT=Path(__file__).resolve().parent.parent
+
+def create_app(test_config=None):
+    load_dotenv(ROOT/'.env')
+    app=Flask(__name__); demo=os.getenv('APP_MODE','demo')=='demo'
+    secret=os.getenv('SECRET_KEY')
+    if not demo and (not secret or len(secret)<32): raise RuntimeError('Set SECRET_KEY to 32+ random characters.')
+    app.config.update(SECRET_KEY=secret or secrets.token_hex(32),DEMO=demo,SESSION_TYPE='filesystem',SESSION_FILE_DIR=str(ROOT/'instance/sessions'),SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE')=='true',PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),DB=str(ROOT/os.getenv('DATABASE_PATH','instance/orders.sqlite')))
+    if test_config:app.config.update(test_config)
+    Path(app.config['DB']).parent.mkdir(parents=True,exist_ok=True)
+    Session(app); CSRFProtect(app)
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, total INTEGER, payload TEXT, sync_status TEXT DEFAULT "pending", UNIQUE(employee,campaign,id))')
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute('CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, payload TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS products (sku TEXT PRIMARY KEY, payload TEXT, deleted INTEGER DEFAULT 0)')
+        db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS audit (at TEXT, actor TEXT, action TEXT, detail TEXT)')
+        if not db.execute("SELECT 1 FROM settings WHERE key='catalog_seeded'").fetchone():
+            for x in json.loads((ROOT/'data/catalog.json').read_text()):db.execute('INSERT INTO products(sku,payload) VALUES(?,?)',(x['sku'],json.dumps(x)))
+            db.execute("INSERT INTO settings VALUES('catalog_seeded','true')")
+    from .bamboohr import BambooHR
+    bamboo=BambooHR();app.extensions['bamboohr']=bamboo
+    from .email_auth import register_email_auth
+    register_email_auth(app,bamboo)
+    from . import sale_notifications
+    sale_notifications.initialize(app)
+    signer=URLSafeTimedSerializer(app.config['SECRET_KEY'],salt='purchase-review')
+    def review_digest(lines,sale,terms):return hashlib.sha256(json.dumps(dict(lines=lines,sale=sale,terms=terms),sort_keys=True).encode()).hexdigest()
+    def all_sales():
+        with sqlite3.connect(app.config['DB']) as db:return [json.loads(r[0]) for r in db.execute('SELECT payload FROM sales')]
+    def sale_for(sale_id):
+        sale=next((x for x in all_sales() if x['id']==sale_id),None)
+        if not sale:raise ValueError('Select a valid sale.')
+        if not sale['enabled'] or not datetime.fromisoformat(sale['opens_at']) <= now() < datetime.fromisoformat(sale['closes_at']):raise ValueError('This sale is not currently open.')
+        return sale
+    def sale_catalog(sale):
+        items=current_catalog()
+        return {sku:item for sku,item in items.items() if product_in_sale(item,sale)}
+    def current_catalog():
+        with sqlite3.connect(app.config['DB']) as db:return {r[0]:dict(json.loads(r[1]),category=product_category(json.loads(r[1]))) for r in db.execute('SELECT sku,payload FROM products WHERE deleted=0')}
+    def admins():
+        with sqlite3.connect(app.config['DB']) as db:
+            r=db.execute("SELECT value FROM settings WHERE key='admins'").fetchone()
+            return json.loads(r[0]) if r else []
+    def roster():
+        if demo:return [dict(sub='DEMO',name='Alex Morgan',employee_id='DEMO-1042',email='alex@example.com',location='Head Office',active=True,permanent=True)]
+        return bamboo.admin_candidates()
+    def employee():
+        user=session.get('user')
+        if not user:abort(401)
+        if not demo:
+            try:
+                user=bamboo.employee(user.get('bamboo_id',''))
+            except (ValueError,KeyError):abort(403)
+            except Exception:abort(503,description='Employee verification is temporarily unavailable. Try again later.')
+            if user['sub']!=session['user']['sub'] or user['email']!=session.get('verified_email'):abort(403)
+        return user
+    def admin():
+        u=employee()
+        if u['sub'] not in admins():abort(403)
+        return u
+    from werkzeug.exceptions import HTTPException
+    @app.errorhandler(HTTPException)
+    def http_failure(error):
+        if request.path.startswith('/.well-known/') or request.path.startswith('/static/'):return error
+        if request.is_json or request.path.startswith('/api/'):return jsonify(error=error.description),error.code
+        return render_template('error.html',error=error),error.code
+    @app.errorhandler(500)
+    def unexpected_failure(error):
+        if request.is_json or request.path.startswith('/api/'):return jsonify(error='The server could not complete this action. Check its status before retrying.'),500
+        return render_template('error.html',error=error),500
+    @app.after_request
+    def headers(response):
+        response.headers['Cache-Control']='no-store'
+        response.headers['X-Content-Type-Options']='nosniff'
+        response.headers['X-Frame-Options']='DENY'
+        response.headers['Referrer-Policy']='no-referrer'
+        return response
+    @app.get('/')
+    def home():return render_template('shop.html',demo=demo,user=session.get('user'),locations=LOCATIONS,configured=bool(admins()),is_admin=session.get('user',{}).get('sub') in admins())
+    @app.post('/auth/demo')
+    def demo_login():
+        if not demo:abort(404)
+        session.clear();session['user']={'sub':'DEMO','employee_id':'DEMO-1042','name':'Alex Morgan','location':'Head Office','active':True,'permanent':True};session.permanent=True
+        flash('Demo session opened.','success')
+        return redirect('/')
+    @app.post('/logout')
+    def logout():
+        session.clear();flash('Signed out successfully.','success');return redirect('/')
+    @app.get('/api/catalog')
+    def get_catalog():
+        u=employee();sale_id=request.args.get('sale_id','')
+        if not sale_id:
+            # Administrative catalogue access is independent of the employee shop.
+            return jsonify(list(current_catalog().values()) if u['sub'] in admins() else [])
+        try:
+            sale=sale_for(sale_id);check_tenure(u,sale,now().date())
+            return jsonify(list(sale_catalog(sale).values()))
+        except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
+    @app.get('/api/sales')
+    def sales_list():
+        employee()
+        return jsonify([dict(x,is_open=x['enabled'] and datetime.fromisoformat(x['opens_at'])<=now()<datetime.fromisoformat(x['closes_at'])) for x in all_sales()])
+    @app.post('/api/quote')
+    def get_quote():
+        u=employee()
+        try:
+            data=request.get_json() or {}
+            sale=sale_for(data.get('sale_id'))
+            check_tenure(u,sale,now().date())
+            lines,total=quote(data.get('items'),sale_catalog(sale))
+            terms=payment_terms(sale,data.get('payment_method'),total)
+            return jsonify(quote_token=signer.dumps(review_digest(lines,sale,terms)),lines=lines,total_cents=total,payment_method=terms['method'],payment_label=terms['label'],authorization=terms['authorization'],schedule=terms['schedule'])
+        except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
+    @app.post('/api/orders')
+    def order():
+        u=employee(); data=request.get_json() or {}
+        if not admins():return jsonify(error='Complete first-run administrator setup.'),409
+        try:
+            sale=sale_for(data.get('sale_id'))
+            check_tenure(u,sale,now().date())
+            lines,total=quote(data.get('items'),sale_catalog(sale))
+            terms=payment_terms(sale,data.get('payment_method'),total)
+            try: reviewed=signer.loads(data.get('quote_token',''),max_age=1800)
+            except BadSignature:raise ValueError('Review the order again before submitting.')
+            if reviewed!=review_digest(lines,sale,terms):raise ValueError('Sale or prices changed. Review and authorize again.')
+            if data.get('authorize') is not True:raise ValueError('Acceptance of the displayed payment terms is required.')
+            if data.get('location') not in LOCATIONS:raise ValueError('Select a valid distribution centre.')
+            key=data.get('request_id')
+            if not isinstance(key,str) or len(key)!=36:raise ValueError('Missing submission reference.')
+            uuid.UUID(key)
+            if not demo:
+                if os.getenv('LIVE_ORDERS_ENABLED')!='true':raise ValueError('Live ordering has not been enabled.')
+            if data.get('quoted_total_cents')!=total:raise ValueError('Prices changed. Review the updated total and authorize again.')
+            payments=terms['schedule']
+            text=terms['authorization']
+            payload=dict(id=key,invoice_number='CBL-'+key.upper(),employee=u,order_date=now().isoformat(),location=data['location'],sale_id=sale['id'],sale_name=sale['name'],pickup_date=sale['pickup_date'] or 'To be confirmed',lines=lines,subtotal_cents=total,total_cents=total,payments=payments,payment_method=terms['method'],payment_terms=terms,payment_status='Awaiting COD payment' if terms['method']=='cod' else 'Awaiting payroll recovery',eligibility_snapshot=dict(minimum_tenure_months=sale.get('minimum_tenure_months',0),hire_date=u.get('hire_date')),authorization=text,authorization_timestamp=now().isoformat(),employee_signature=u['name'],signature_method='Authenticated checkbox authorization',pc_officer='',customer_service_representative='',sales_order_number='',invoice_email_status='demo_not_sent' if demo else 'pending',order_status='Submitted - awaiting approval',payroll_status='Not applicable - COD' if terms['method']=='cod' else 'Not submitted',demo=demo)
+            with sqlite3.connect(app.config['DB']) as db:
+                db.execute('BEGIN IMMEDIATE')
+                old=db.execute('SELECT employee,payload FROM orders WHERE id=?',(key,)).fetchone()
+                if old:
+                    if old[0]!=u['sub']:abort(403)
+                    return jsonify(json.loads(old[1]))
+                previous=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? AND campaign=?',(u['sub'],sale['id']))]
+                previous=[o for o in previous if not o.get('deleted_at') or o.get('deletion_requires_reconciliation')]
+                used=sum(o['total_cents'] for o in previous)
+                if sale['max_spend_cents'] and total+used>sale['max_spend_cents']:raise ValueError('Your spending limit for this sale would be exceeded.')
+                combined=[l for order in previous for l in order['lines']]+lines
+                if sale['max_distinct_products'] and len({l['sku'] for l in combined})>sale['max_distinct_products']:raise ValueError('Distinct-product limit for this sale would be exceeded.')
+                if sale['max_total_quantity'] and sum(l['quantity'] for l in combined)>sale['max_total_quantity']:raise ValueError('Total quantity limit for this sale would be exceeded.')
+                for line in lines:
+                    if sale['allowed_skus'] and line['sku'] not in sale['allowed_skus']:raise ValueError('A selected product is not included in this sale.')
+                for sku,limits in sale['product_limits'].items():
+                    matching=[l for l in combined if l['sku']==sku]
+                    if limits.get('max_quantity') and sum(l['quantity'] for l in matching)>limits['max_quantity']:raise ValueError('Product quantity limit exceeded for '+sku)
+                    if limits.get('max_cost_cents') and sum(l['total_cents'] for l in matching)>limits['max_cost_cents']:raise ValueError('Product spending limit exceeded for '+sku)
+                db.execute('INSERT INTO orders(id,employee,campaign,total,payload,sync_status) VALUES(?,?,?,?,?,?)',(key,u['sub'],sale['id'],total,json.dumps(payload),'demo' if demo else 'pending'))
+            if not demo:
+                from .invoice_email import deliver_invoice
+                payload=deliver_invoice(app,key,automatic=True)
+            else:payload['invoice_email_status']='demo_not_sent'
+            return jsonify(payload),201
+        except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
+    @app.get('/api/orders')
+    def orders():
+        u=employee()
+        with sqlite3.connect(app.config['DB']) as db:items=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? ORDER BY rowid DESC',(u['sub'],))]
+        return jsonify([o for o in items if request.args.get('view')=='all' or not o.get('deleted_at')])
+    def accessible_order(order_id):
+        u=employee()
+        with sqlite3.connect(app.config['DB']) as db:r=db.execute('SELECT employee,payload FROM orders WHERE id=?',(order_id,)).fetchone()
+        if not r or (r[0]!=u['sub'] and u['sub'] not in admins()):abort(404)
+        return u,json.loads(r[1])
+    @app.get('/orders/<order_id>/invoice')
+    def invoice(order_id):
+        u,o=accessible_order(order_id)
+        return render_template('invoice.html',order=o)
+    @app.get('/orders/<order_id>/invoice.pdf')
+    def invoice_download(order_id):
+        u,o=accessible_order(order_id)
+        from .invoice_pdf import invoice_pdf
+        return send_file(invoice_pdf(o),as_attachment=True,download_name=o.get('invoice_number','CBL-'+o['id'].upper())+'.pdf',mimetype='application/pdf')
+    @app.post('/api/orders/<order_id>/invoice-email')
+    def invoice_email(order_id):
+        u,o=accessible_order(order_id)
+        if demo:return jsonify(error='Email delivery is disabled in demo mode.'),409
+        from .invoice_email import deliver_invoice
+        try:o=deliver_invoice(app,order_id)
+        except ValueError as e:return jsonify(error=str(e)),429
+        if o.get('invoice_email_status')!='sent':
+            from .invoice_email import INVOICE_ERROR_HINTS
+            code=o.get('invoice_email_error_code') or 'INVOICE_EMAIL_FAILED'
+            return jsonify(error=INVOICE_ERROR_HINTS.get(code,'Invoice email could not be delivered. The order is saved.'),error_code=code,status=o.get('invoice_email_status')),502
+        return jsonify(status='sent')
+    @app.post('/api/orders/<order_id>/delete')
+    def delete_order(order_id):
+        u,existing=accessible_order(order_id);data=request.get_json() or {};reason=data.get('reason','')
+        if not isinstance(reason,str) or len(reason)>500:return jsonify(error='Deletion reason must be 500 characters or fewer.'),400
+        with sqlite3.connect(app.config['DB']) as db:
+            db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload,sync_status FROM orders WHERE id=?',(order_id,)).fetchone();o=json.loads(r[0])
+            if o.get('deleted_at'):return jsonify(o)
+            processed=bool(o.get('pickup_reported_at') or o.get('pickup_confirmed_at') or o.get('payment_received_at') or r[1] in ['sending','synced','uncertain'] or o.get('payroll_status','Not submitted') not in ['Not submitted','Not applicable - COD'])
+            o.update(deleted_at=now().isoformat(),deleted_by=u['sub'],deletion_reason=reason.strip(),order_status_before_deletion=o['order_status'],order_status='Deleted',deletion_requires_reconciliation=processed,sync_status_before_deletion=r[1])
+            db.execute('UPDATE orders SET payload=?,sync_status=? WHERE id=?',(json.dumps(o),'deletion_review' if processed else 'deleted',order_id))
+            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'delete_order',json.dumps(dict(order_id=order_id,reason=reason.strip(),requires_reconciliation=processed))))
+        return jsonify(o)
+    def bootstrap_identity():
+        u=employee()
+        if demo or session.get('verified_email')!='marlonl@cbljm.co' or u.get('email','').lower()!='marlonl@cbljm.co' or ' '.join(u.get('name','').split()).casefold()!='marlon lewis':
+            abort(403,description='Only Marlon Lewis (marlonl@cbljm.co), verified by email and matched to BambooHR, may configure the first administrators.')
+        return u
+    @app.post('/api/orders/<order_id>/pickup')
+    def report_pickup(order_id):
+        u=employee()
+        with sqlite3.connect(app.config['DB']) as db:
+            db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT employee,payload FROM orders WHERE id=?',(order_id,)).fetchone()
+            if not r or r[0]!=u['sub']:abort(404)
+            o=json.loads(r[1])
+            if o.get('deleted_at'):return jsonify(error='This order has been deleted.'),409
+            if not o.get('pickup_reported_at') or o.get('pickup_response_answer')=='no':
+                o['pickup_reported_at']=now().isoformat()
+                if not o.get('pickup_confirmed_at'):o['order_status']='Employee reported pickup - awaiting verification'
+                o['pickup_response_answer']='yes';o['pickup_response_source']='app';o['pickup_response_at']=now().isoformat()
+                db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(o),order_id))
+                db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'employee_reported_pickup',order_id))
+        return jsonify(o)
+    def report_data():
+        with sqlite3.connect(app.config['DB']) as db:orders=[dict(json.loads(r[0]),sync_status=r[1]) for r in db.execute('SELECT payload,sync_status FROM orders ORDER BY rowid DESC')]
+        selected=request.args.get('sale_id','');location=request.args.get('location','')
+        view=request.args.get('view','active')
+        orders=[o for o in orders if view=='all' or (bool(o.get('deleted_at')) if view=='deleted' else not o.get('deleted_at'))]
+        return [o for o in orders if (not selected or o['sale_id']==selected) and (not location or o['location']==location)]
+    @app.get('/admin/dashboard')
+    def dashboard():
+        admin();orders=report_data()
+        if request.args:flash('Sales dashboard updated.','success')
+        summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
+        return render_template('dashboard.html',orders=orders,summary=summary,sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','active'))
+    @app.get('/admin/export.xlsx')
+    def download_sales():
+        admin()
+        from .reporting import export_orders
+        return send_file(export_orders(report_data()),as_attachment=True,download_name='CBL_Sales_and_Pickup_Signoff.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    @app.post('/admin/orders/<order_id>')
+    def update_order(order_id):
+        u=admin();data=request.get_json() or {}
+        with sqlite3.connect(app.config['DB']) as db:
+            db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()
+            if not r:abort(404)
+            o=json.loads(r[0])
+            if o.get('deleted_at'):return jsonify(error='Deleted orders cannot be updated.'),409
+            for key in ['pc_officer','customer_service_representative','sales_order_number']:
+                if key in data:
+                    if not isinstance(data[key],str) or len(data[key])>200:abort(400)
+                    o[key]=data[key]
+            if data.get('cod_payment_received') is True:
+                if o.get('payment_method')!='cod':return jsonify(error='This order is not a COD order.'),400
+                reference=data.get('payment_reference','')
+                if not isinstance(reference,str) or not reference.strip() or len(reference)>300:return jsonify(error='Enter a COD payment receipt reference.'),400
+                if not o.get('payment_received_at'):
+                    o['payment_received_at']=now().isoformat();o['payment_received_by']=u['sub'];o['payment_reference']=reference.strip();o['payment_status']='COD received'
+            if data.get('confirm_pickup') is True:
+                reference=data.get('collection_signature_reference','').strip()
+                if not reference or len(reference)>300:return jsonify(error='Provide the signed pickup sheet reference.'),400
+                if not o.get('pickup_confirmed_at'):
+                    o['pickup_confirmed_at']=now().isoformat();o['pickup_confirmed_by']=u['sub'];o['collection_signature_reference']=reference;o['order_status']='Completed - collection confirmed'
+                if o.get('collection_disputed_at'):
+                    o['collection_dispute_resolved_at']=now().isoformat();o['collection_dispute_resolved_by']=u['sub'];o['collection_signature_reference']=reference;o['order_status']='Completed - collection reconfirmed'
+            db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(o),order_id))
+            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'admin_updated_order',json.dumps(dict(order_id=order_id,changes=data))))
+        return jsonify(o)
+    @app.get('/setup')
+    def setup():
+        bootstrap_identity()
+        if admins():return redirect('/')
+        try:people=roster()
+        except Exception:
+            app.logger.warning('Admin setup directory lookup failed; no access changes made.')
+            abort(503,description='Unable to load the employee directory. Check BambooHR access and retry.')
+        return render_template('setup.html',people=people)
+    @app.post('/setup')
+    def setup_submit():
+        u=bootstrap_identity();expected=os.getenv('BOOTSTRAP_TOKEN','')
+        if not expected or not secrets.compare_digest(expected,request.form.get('token','')):abort(403)
+        chosen=request.form.getlist('admins')
+        if not chosen:abort(400,description='Select at least one eligible administrator.')
+        try:
+            candidates={x['sub']:x for x in roster()}
+            if len(chosen)!=len(set(chosen)) or not set(chosen)<=set(candidates):abort(400,description='Select valid employees from the directory.')
+            for subject in chosen:
+                selected=u if subject==u['sub'] else bamboo.employee(candidates[subject]['bamboo_id'])
+                if selected['sub']!=subject or selected.get('active') is not True or selected.get('permanent') is not True:
+                    raise ValueError('Selected administrator is not eligible.')
+        except ValueError:abort(400,description='A selected employee is not eligible for administrator access. Choose active, Full-Time employees.')
+        except Exception as error:
+            from werkzeug.exceptions import HTTPException
+            if isinstance(error,HTTPException):raise
+            app.logger.warning('Selected admin eligibility verification failed; no access changes made.')
+            abort(503,description='Unable to verify a selected administrator. No access changes were saved; retry after checking BambooHR access.')
+        with sqlite3.connect(app.config['DB']) as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute("SELECT 1 FROM settings WHERE key='admins'").fetchone():abort(409)
+            db.execute("INSERT INTO settings VALUES('admins',?)",(json.dumps(chosen),))
+            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'bootstrap_admins',json.dumps(chosen)))
+        flash('Administrators configured successfully.','success')
+        return redirect('/')
+    @app.get('/admin')
+    def admin_page():
+        admin()
+        with sqlite3.connect(app.config['DB']) as db:queue=[dict(id=r[0],status=r[1]) for r in db.execute('SELECT id,sync_status FROM orders ORDER BY rowid DESC')]
+        return render_template('admin.html',products=list(current_catalog().values()),queue=queue,demo=demo,sales=all_sales(),notifications=sale_notifications.jobs(app))
+    @app.post('/admin/sales')
+    def save_sale():
+        u=admin();data=request.get_json() or {}
+        try:
+            sale_id=data.get('id') or str(uuid.uuid4())
+            if len(sale_id)>60 or not sale_id.replace('-','').isalnum():raise ValueError('Invalid sale ID.')
+            name=data.get('name','').strip()
+            if not name or len(name)>150:raise ValueError('Enter a sale name.')
+            opening=datetime.fromisoformat(data['opens_at']);closing=datetime.fromisoformat(data['closes_at'])
+            if opening.tzinfo is None or closing.tzinfo is None or closing<=opening:raise ValueError('Use timezone-aware opening and closing times; closing must follow opening.')
+            for k in ['max_spend_cents','max_distinct_products','max_total_quantity','single_payment_threshold_cents']:
+                if type(data.get(k)) is not int or data[k]<0:raise ValueError('Limits must be nonnegative whole numbers.')
+            if not any(data[k] for k in ['max_spend_cents','max_total_quantity','max_distinct_products']):raise ValueError('Set a spending, quantity or distinct-product limit.')
+            caps=data.get('product_limits',{});catalog=current_catalog()
+            product_rules=product_selection(data,catalog)
+            allowed=product_rules['allowed_skus']
+            if not isinstance(caps,dict):raise ValueError('Product limits must be a JSON object.')
+            for sku,limits in caps.items():
+                if sku not in catalog or not isinstance(limits,dict):raise ValueError('Unknown product or invalid product limit.')
+                if any(k not in ['max_quantity','max_cost_cents'] or type(v) is not int or v<0 for k,v in limits.items()):raise ValueError('Invalid product limit values.')
+            methods=data.get('payment_methods',['credit'])
+            if not isinstance(methods,list) or not methods or len(methods)!=len(set(methods)) or any(m not in ['credit','cod'] for m in methods):raise ValueError('Choose credit, COD or both.')
+            selection=data.get('payment_selection','enforced')
+            enforced=data.get('enforced_payment_method',methods[0])
+            if selection not in ['employee_choice','enforced']:raise ValueError('Invalid payment selection policy.')
+            if enforced not in methods:raise ValueError('Enforced payment method must be allowed.')
+            tenure=data.get('minimum_tenure_months',0)
+            if type(tenure) is not int or not 0<=tenure<=1200:raise ValueError('Minimum tenure must be a whole number of months from 0 to 1200.')
+            months=data.get('payroll_months',[])
+            if 'credit' in methods:
+                if not isinstance(months,list) or not 1<=len(months)<=6 or len(months)!=len(set(months)):raise ValueError('Salary deduction must span 1 to 6 consecutive months.')
+                parsed=[datetime.strptime(m,'%Y-%m') for m in months]
+                numbers=[m.year*12+m.month for m in parsed]
+                if numbers!=list(range(numbers[0],numbers[0]+len(numbers))):raise ValueError('Payroll months must be consecutive and in order.')
+            else:months=[]
+            pickup=data.get('pickup_date','')
+            if pickup:date.fromisoformat(pickup)
+            sale=dict(id=sale_id,name=name,enabled=data.get('enabled') is True,opens_at=opening.isoformat(),closes_at=closing.isoformat(),pickup_date=pickup,max_spend_cents=data['max_spend_cents'],max_distinct_products=data['max_distinct_products'],max_total_quantity=data['max_total_quantity'],single_payment_threshold_cents=data['single_payment_threshold_cents'],payroll_months=months,payment_methods=methods,payment_selection=selection,enforced_payment_method=enforced,minimum_tenure_months=tenure,allowed_skus=allowed,product_limits=caps,product_selection_mode=product_rules['product_selection_mode'],selected_categories=product_rules['selected_categories'])
+            job_id=None
+            with sqlite3.connect(app.config['DB']) as db:
+                db.execute('BEGIN IMMEDIATE')
+                created=not bool(db.execute('SELECT 1 FROM sales WHERE id=?',(sale_id,)).fetchone())
+                db.execute('INSERT INTO sales VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(sale_id,json.dumps(sale)))
+                db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'save_sale',json.dumps(sale)))
+                if created and not demo:job_id=sale_notifications.enqueue(db,sale,'admins',u['sub'])
+            return jsonify(dict(sale,created=created,notification_job_id=job_id))
+        except (ValueError,KeyError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
+    @app.get('/admin/notifications/<job_id>')
+    def notification_status(job_id):
+        admin();job=sale_notifications.public_job(app,job_id)
+        if not job:abort(404)
+        return jsonify(job)
+    @app.post('/admin/sales/<sale_id>/share')
+    def share_sale(sale_id):
+        u=admin()
+        if demo:return jsonify(error='Sale emails are disabled in demo mode.'),409
+        with sqlite3.connect(app.config['DB']) as db:
+            db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload FROM sales WHERE id=?',(sale_id,)).fetchone()
+            if not r:abort(404)
+            sale=json.loads(r[0])
+            if not sale['enabled'] or datetime.fromisoformat(sale['closes_at'])<=now():return jsonify(error='Only enabled upcoming or active sales can be shared.'),409
+            running=db.execute("SELECT id,status,created_at FROM notification_jobs WHERE sale_id=? AND kind='employees' ORDER BY rowid DESC LIMIT 1",(sale_id,)).fetchone()
+            if running and (running[1] in ['queued','processing'] or (now()-datetime.fromisoformat(running[2])).total_seconds()<300):return jsonify(error='A share is already queued or was recently sent. Check notification status before sharing again.'),429
+            job_id=sale_notifications.enqueue(db,sale,'employees',u['sub'])
+        return jsonify(job_id=job_id,status='queued'),202
+    @app.post('/admin/products')
+    def product_save():
+        u=admin();data=request.get_json() or {};sku=data.get('sku','')
+        if not isinstance(sku,str) or not sku or len(sku)>40 or not sku.replace('-','').isalnum():abort(400)
+        if data.get('delete') is True:
+            with sqlite3.connect(app.config['DB']) as db:
+                db.execute('UPDATE products SET deleted=1 WHERE sku=?',(sku,))
+                db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'delete_product',sku))
+            return jsonify(ok=True)
+        name=data.get('name','');prices=data.get('prices',{})
+        if not isinstance(name,str) or not name.strip() or len(name)>200:abort(400)
+        if not prices or any(k not in ['Case','Bottle'] or type(v) is not int or v<=0 for k,v in prices.items()):abort(400)
+        image=data.get('image','')
+        local_image=isinstance(image,str) and re.fullmatch(r'/static/products/[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp)',image) and (ROOT/'app'/image.lstrip('/')).is_file()
+        if image and (not isinstance(image,str) or not (image.startswith('https://') or local_image)):abort(400)
+        image_source=data.get('image_source','')
+        if not isinstance(image_source,str) or (image_source and not (image_source.startswith('https://') or re.fullmatch(r'/static/catalogues/[A-Za-z0-9_-]+\.pdf(?:#page=[0-9]+)?',image_source))):abort(400)
+        product=dict(sku=sku,name=name.strip(),category=str(data.get('category','Other'))[:50],prices=prices,image=image,image_source=str(data.get('image_source',''))[:2000],image_note=str(data.get('image_note',''))[:500])
+        product['category']=product_category(product)
+        with sqlite3.connect(app.config['DB']) as db:
+            db.execute('INSERT INTO products(sku,payload,deleted) VALUES(?,?,0) ON CONFLICT(sku) DO UPDATE SET payload=excluded.payload,deleted=0',(sku,json.dumps(product)))
+            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'save_product',json.dumps(product)))
+        return jsonify(ok=True)
+    from .integrations import register
+    register(app,admin,ROOT)
+    from .pickup_responses import register as register_pickup_responses
+    register_pickup_responses(app,admin)
+    sale_notifications.start_worker(app)
+    return app

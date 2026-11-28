@@ -1,0 +1,15 @@
+Hello {{recipient.name}},
+
+Please confirm whether you collected your order(s) for {{sale.name}}.
+Pickup date: {{sale.pickup_date}}
+{% for item in items %}
+Order: {{item.order.id}}
+Total: JMD {{'{:,.2f}'.format(item.order.total_cents/100)}}
+Collected: {{item.yes_url}}
+Not yet collected: {{item.no_url}}
+{% endfor %}
+Open the appropriate link and confirm your response. No full sign-in is required. Merely opening this email or a link does not change an order. Links expire after {{hours}} hours and can record one response per order.
+
+Your response does not mark payroll paid or replace signed collection verification. If you collect later, sign into the shop to update your pickup status or contact an admin.
+
+CBL Staff Shop

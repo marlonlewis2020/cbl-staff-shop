@@ -1,0 +1,12 @@
+[
+  {
+    "sub": "REPLACE_WITH_BAMBOO_SUB",
+    "email": "employee@example.com",
+    "employee_id": "REPLACE",
+    "name": "Employee Name",
+    "location": "Head Office",
+    "active": true,
+    "permanent": true,
+    "hire_date": "2024-07-01"
+  }
+]
