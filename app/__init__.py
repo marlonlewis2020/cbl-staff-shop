@@ -85,7 +85,8 @@ def create_app(test_config=None):
         response.headers['Cache-Control']='no-store'
         response.headers['X-Content-Type-Options']='nosniff'
         response.headers['X-Frame-Options']='DENY'
-        response.headers['Referrer-Policy']='no-referrer'
+        response.headers['Referrer-Policy'] = 'same-origin'
+        # response.headers['Referrer-Policy']='no-referrer'
         return response
     @app.get('/')
     def home():return render_template('shop.html',demo=demo,user=session.get('user'),locations=LOCATIONS,configured=bool(admins()),is_admin=session.get('user',{}).get('sub') in admins())
