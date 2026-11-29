@@ -2,14 +2,6 @@
 setlocal
  title CBL Staff Shop
 
-@REM   get port from .env file if set, otherwise use default 5000
-set "PORT=5000"
-if exist ".env" (
-    for /f "usebackq tokens=1,2 delims==" %%A in (".env") do (
-        if "%%A"=="PORT" set "PORT=%%B"
-    )
-)
-
 rem Place this file beside requirements.txt, init_config.py and wsgi.py.
 pushd "%~dp0"
 if errorlevel 1 exit /b 1
@@ -26,8 +18,12 @@ if not exist "wsgi.py" (
     echo ERROR: wsgi.py is missing from this folder.
     goto failed
 )
-if not exist ".env" (
-    echo ERROR: Configure your private .env file in this folder before starting.
+if not exist "startup_config.py" (
+    echo ERROR: startup_config.py is missing from this folder.
+    goto failed
+)
+if not exist ".env" if not exist ".env.example" (
+    echo ERROR: .env.example is missing from this folder.
     goto failed
 )
 
@@ -48,13 +44,9 @@ echo [1/3] Installing dependencies, including timezone data...
 ".venv\Scripts\python.exe" -m pip install -r "requirements.txt" tzdata
 if errorlevel 1 goto failed
 
-echo [2/3] Initializing missing configuration secrets...
-".venv\Scripts\python.exe" "init_config.py"
-if errorlevel 1 goto failed
-
-echo [3/3] Starting Flask at http://127.0.0.1:%PORT%
-echo Keep this window open. Press Ctrl+C to stop the server.
-".venv\Scripts\python.exe" -m flask --app wsgi run --port %PORT%
+echo [2/3] Checking configuration and the SQLite database...
+echo [3/3] Starting Flask after setup completes...
+".venv\Scripts\python.exe" "startup_config.py"
 if errorlevel 1 goto failed
 
 popd

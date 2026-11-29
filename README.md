@@ -17,6 +17,31 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 
 ## Start locally
 
+On Windows, run `Start_CBL_Shop.bat`. It creates `.env` from `.env.example` if
+needed, installs dependencies, and guides you through missing settings. Existing
+environment and `.env` values are retained. The database prompt defaults to the
+configured `DATABASE_PATH` (normally `instance/orders.sqlite`); enter a SQLite
+path or a URL such as `sqlite:///instance/orders.sqlite` to choose another file.
+Missing SQLite tables and the initial catalogue are created without deleting
+existing records. An incompatible existing table stops startup; back up the
+database and obtain migration guidance rather than deleting it. Choosing a new
+file does not copy orders or other data from the old database.
+
+Only SQLite is currently supported. MySQL, PostgreSQL and SQL Server URLs are
+not accepted; their support is deferred. For live mode, set `APP_MODE=live` in
+`.env` before starting and follow the BambooHR and SMTP prompts. The optional
+Microsoft integration and public HTTPS URL can also be configured in the
+wizard. Existing settings, including defaults in `.env`, are not re-prompted;
+edit `.env` to change them. The wizard checks the local configuration and
+schema, but does not verify external credentials or connections.
+
+Once Flask is listening, `logs/config-report.json` records the last successfully
+started configuration. Secrets are marked as configured but never included;
+the logs directory is excluded from Git. Stop the server with Ctrl+C. The Flask
+development server is intended for local use, not production deployment.
+
+Alternatively, start manually:
+
 ```bash
 python -m venv .venv
 # Windows PowerShell
