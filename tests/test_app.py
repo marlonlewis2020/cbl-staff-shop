@@ -37,6 +37,36 @@ def test_catalog_and_access(system):
     assert c.post('/setup',data={'token':'test-token','admins':'DEMO'}).status_code==403
     c.post('/logout');assert c.get('/api/catalog').status_code==401
 
+def test_navigation_is_admin_only_and_signout_is_available(system):
+    app,c=system;seed(app);sale(c);oid=buy(c).json['id']
+    def nav(response):
+        return response.data.split(b'<nav class="site-nav"',1)[1].split(b'</nav>',1)[0]
+    for path in ['/', '/admin/reports', '/orders/'+oid+'/invoice']:
+        navigation=nav(c.get(path))
+        assert b'href="/admin/reports"' in navigation
+        assert b'action="/logout" method="post"' in navigation and b'Sign out' in navigation
+    with sqlite3.connect(app.config['DB']) as db:db.execute("UPDATE settings SET value='[]' WHERE key='admins'")
+    for path in ['/', '/orders/'+oid+'/invoice', '/admin/reports']:
+        response=c.get(path)
+        if path=='/admin/reports':assert response.status_code==403
+        navigation=nav(response)
+        assert b'href="/admin/reports"' not in navigation and b'href="/admin"' not in navigation
+        assert b'Sign out' in navigation
+    c.post('/logout')
+    navigation=nav(c.get('/'))
+    assert b'Sign out' not in navigation and b'href="/admin/reports"' not in navigation
+
+def test_navigation_signout_uses_csrf(system):
+    import re
+    app,c=system;app.config['WTF_CSRF_ENABLED']=True
+    page=c.get('/')
+    nav=page.data.split(b'<nav class="site-nav"',1)[1].split(b'</nav>',1)[0]
+    token=re.search(rb'name="csrf_token" value="([^"]+)"',nav).group(1).decode()
+    assert c.post('/logout').status_code==400
+    assert c.get('/api/orders').status_code==200
+    assert c.post('/logout',data={'csrf_token':token}).status_code==302
+    assert c.get('/api/orders').status_code==401
+
 def test_admin_crud(system):
     app,c=system;seed(app)
     data=dict(sku='TESTSKU',name='Test product',category='Test',prices={'Bottle':12345})
@@ -286,6 +316,9 @@ def test_cod_enforced_and_recorded(system):
     r=buy(c,method='cod');assert r.status_code==201,r.data
     assert r.json['payments']==[]
     assert 'deduct' not in r.json['authorization'].lower()
+    assert r.json['authorization'].startswith('I Alex Morgan, hereby declare and agree')
+    assert 'I will not resell, trade or commercially distribute these products under any circumstances.' in r.json['authorization']
+    assert 'pay JMD 3,680.00 on delivery or collection' in r.json['authorization']
     assert r.json['payroll_status']=='Not applicable - COD'
     oid=r.json['id']
     assert c.post('/admin/orders/'+oid,json={'cod_payment_received':True}).status_code==400
@@ -295,6 +328,28 @@ def test_cod_enforced_and_recorded(system):
     assert wb['Payroll Schedule'].max_row==1
     assert wb['Orders']['U2'].value=='cod'
     assert wb['Pickup Sign-off']['L2'].value=='cod'
+
+def test_credit_declaration_is_reviewed_and_saved(system):
+    app,c=system;seed(app);sale(c)
+    items=[dict(sku='AA583001',uom='Case',quantity=1)]
+    quote=c.post('/api/quote',json=dict(items=items,sale_id='test-sale')).json
+    expected=('I Alex Morgan, hereby declare and agree that all products purchased through the Employee Product Credit facility are strictly for my personal and household consumption. '
+              'I will not resell, trade or commercially distribute these products under any circumstances. '
+              'I authorize Celebration Brands Limited to deduct the total order amount as outlined in the schedule below. '
+              'In the event that my employment is terminated or separated for any reason prior to the full settlement, I agree that any remaining balance becomes immediately due and payable, and I authorize the company to withhold the outstanding amount from my final salary, severance or any other final emolument.')
+    assert quote['authorization']==expected
+    request=dict(request_id='62345678-1234-1234-1234-123456789012',sale_id='test-sale',items=items,location='Head Office',authorize=True,quote_token=quote['quote_token'],quoted_total_cents=quote['total_cents'])
+    with c.session_transaction() as sess:sess['user']={**sess['user'],'name':'Different Name'}
+    assert c.post('/api/orders',json=request).status_code==400
+    with c.session_transaction() as sess:sess['user']={**sess['user'],'name':'Alex Morgan'}
+    order=c.post('/api/orders',json=request);assert order.status_code==201
+    assert order.json['authorization']==expected
+    assert order.json['payment_terms']['authorization']==expected
+    checkout=c.get('/').data
+    assert checkout.index(b'id="authtext"')<checkout.index(b'id="schedule"')
+    invoice=c.get('/orders/'+order.json['id']+'/invoice').data
+    assert expected.encode() in invoice
+    assert invoice.index(b'Accepted terms:')<invoice.index(b'Payroll month')
 
 def test_employee_payment_choice_and_quote_binding(system):
     app,c=system;seed(app)
@@ -408,6 +463,8 @@ def test_pdf_invoice_download_and_deleted_watermark(system):
     r=c.get('/orders/'+oid+'/invoice.pdf');assert r.status_code==200 and r.mimetype=='application/pdf'
     doc=fitz.open(stream=r.data,filetype='pdf');text=''.join(p.get_text() for p in doc)
     assert '3,680.00' in text and '2027-01' in text and 'AA583001' in text
+    assert 'I Alex Morgan, hereby declare' in text and 'final emolument.' in text
+    assert text.index('hereby declare')<text.index('Payroll month')
     c.post('/api/orders/'+oid+'/delete',json={})
     r=c.get('/orders/'+oid+'/invoice.pdf');doc=fitz.open(stream=r.data,filetype='pdf')
     assert 'DELETED' in ''.join(p.get_text() for p in doc)

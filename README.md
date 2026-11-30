@@ -76,6 +76,8 @@ The source form specifies permanent employees only, a JMD 50,000 limit subject t
 
 **Equal allocation over January–April is a draft assumption**, because the source does not define installment amounts. Remainder cents are allocated to earlier installments. Review that rule with Payroll. Deduction consent is electronic checkbox authorization; the pickup sheet separately requires a physical signature.
 
+At checkout, credit orders use the employee's authenticated name in the personal-use, no-resale and payroll/final-emoluments declaration. COD orders use the personal-use and no-resale commitment with their COD payment agreement instead of payroll authorization. The reviewed declaration is saved with each order; existing order snapshots are not changed.
+
 The uploaded filename says December 2026, while the form heading says December 2025. The conditions refer to December 2026 and January–April 2027. Order deadline and pickup dates are blank in the source and are not invented here. Confirm dates, pricing and the source heading before enabling the sale. Existing sample quantities in the workbook are not imported as real purchases.
 
 One quantity unit means one ordered case or one bottle. Distinct-product limits count SKU, so different units of the same SKU count as one product. Per-product quantity caps also combine ordered cases/bottles as units; they do not convert cases into bottle equivalents. Set sale rules accordingly. Order limit is cumulative per employee per sale.

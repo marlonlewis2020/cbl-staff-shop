@@ -53,6 +53,10 @@ def create_app(test_config=None):
         with sqlite3.connect(app.config['DB']) as db:
             r=db.execute("SELECT value FROM settings WHERE key='admins'").fetchone()
             return json.loads(r[0]) if r else []
+    @app.context_processor
+    def navigation_context():
+        user=session.get('user')
+        return dict(navigation_is_admin=bool(user and user.get('sub') in admins()))
     def roster():
         if demo:return [dict(sub='DEMO',name='Alex Morgan',employee_id='DEMO-1042',email='alex@example.com',location='Head Office',active=True,permanent=True)]
         return bamboo.admin_candidates()
@@ -121,7 +125,7 @@ def create_app(test_config=None):
             sale=sale_for(data.get('sale_id'))
             check_tenure(u,sale,now().date())
             lines,total=quote(data.get('items'),sale_catalog(sale))
-            terms=payment_terms(sale,data.get('payment_method'),total)
+            terms=payment_terms(sale,data.get('payment_method'),total,u['name'])
             return jsonify(quote_token=signer.dumps(review_digest(lines,sale,terms)),lines=lines,total_cents=total,payment_method=terms['method'],payment_label=terms['label'],authorization=terms['authorization'],schedule=terms['schedule'])
         except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
     @app.post('/api/orders')
@@ -132,7 +136,7 @@ def create_app(test_config=None):
             sale=sale_for(data.get('sale_id'))
             check_tenure(u,sale,now().date())
             lines,total=quote(data.get('items'),sale_catalog(sale))
-            terms=payment_terms(sale,data.get('payment_method'),total)
+            terms=payment_terms(sale,data.get('payment_method'),total,u['name'])
             try: reviewed=signer.loads(data.get('quote_token',''),max_age=1800)
             except BadSignature:raise ValueError('Review the order again before submitting.')
             if reviewed!=review_digest(lines,sale,terms):raise ValueError('Sale or prices changed. Review and authorize again.')

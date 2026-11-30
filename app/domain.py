@@ -41,7 +41,7 @@ def check_tenure(employee, sale, as_of):
         raise ValueError(f'This sale requires at least {minimum} completed month(s) of service.')
 
 
-def payment_terms(sale, method, total):
+def payment_terms(sale, method, total, employee_name):
     allowed = sale.get('payment_methods', ['credit'])
     policy = sale.get('payment_selection', 'enforced')
     enforced = sale.get('enforced_payment_method', allowed[0])
@@ -53,13 +53,15 @@ def payment_terms(sale, method, total):
         raise ValueError('Choose an allowed payment method.')
     if method not in allowed:
         raise ValueError('This payment method is not allowed.')
+    declaration = (f'I {employee_name}, hereby declare and agree that all products purchased through the Employee Product Credit facility are strictly for my personal and household consumption. '
+                   'I will not resell, trade or commercially distribute these products under any circumstances. ')
     if method == 'cod':
         return {'method': 'cod', 'label': 'Cash on delivery / collection', 'schedule': [], 'credit_months': 0,
-                'authorization': f'I agree to pay JMD {total/100:,.2f} on delivery or collection for this order.'}
+                'authorization': declaration + f'I agree to pay JMD {total/100:,.2f} on delivery or collection for this order.'}
     months = sale['payroll_months']
     payments = schedule(total, months, sale.get('single_payment_threshold_cents', 0))
     return {'method': 'credit', 'label': 'Salary deduction', 'schedule': payments, 'credit_months': len(payments),
-            'authorization': f'I authorize Celebration Brands Limited to deduct JMD {total/100:,.2f} from my salary according to the payroll schedule displayed for this order.'}
+            'authorization': declaration + 'I authorize Celebration Brands Limited to deduct the total order amount as outlined in the schedule below. In the event that my employment is terminated or separated for any reason prior to the full settlement, I agree that any remaining balance becomes immediately due and payable, and I authorize the company to withhold the outstanding amount from my final salary, severance or any other final emolument.'}
 
 
 SALE_CATEGORIES = ('BREWED', 'CSD', 'NCSD', 'SPIRITS', 'BIB')

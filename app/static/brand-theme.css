@@ -19,6 +19,9 @@ header.site-header{padding-top:16px;padding-bottom:16px}
 .site-nav .nav-shop{border-bottom:1px solid transparent}
 .site-nav a:hover,.site-nav a[aria-current=page]{background:#e5efdf;color:#194e36}
 .site-nav .nav-signin{border-color:#d8e5d2;background:#fff}
+.site-nav form{margin:0}
+.site-nav button.nav-signout{min-height:44px;margin:0;padding:10px 15px;border:1px solid #d8e5d2;border-radius:12px;background:#fff;color:var(--cbl-green);box-shadow:none;font-size:inherit}
+.site-nav button.nav-signout:hover{background:#e5efdf;color:#194e36}
 main{padding-top:12px}
 button,.button{border-radius:12px;box-shadow:0 3px 8px #123c3012}
 button:not(:disabled):hover,.button:hover{box-shadow:0 7px 18px #123c3024}
@@ -71,6 +74,7 @@ table tbody tr:hover{background:#f8fbf5}
   .site-nav{width:100%;justify-content:flex-start;gap:4px;padding:0;margin:0}
   .site-nav .nav-shop{display:inline-flex}
   .site-nav a,.site-nav .nav-signin{padding:9px 11px;font-size:12px}
+  .site-nav button.nav-signout{padding:9px 11px;font-size:12px}
   .brand-hero p{font-size:14px}
   .shop-benefits{padding:16px 0}
   .shop-benefits>div{padding:13px 15px}
