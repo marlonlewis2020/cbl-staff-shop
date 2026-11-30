@@ -116,6 +116,131 @@ def test_collection_dashboard_and_export(system):
     assert c.post('/api/orders/'+oid+'/pickup',json={}).status_code==404
     assert c.get('/admin/export.xlsx').status_code==403
 
+def test_reports_history_and_exports(system):
+    from copy import deepcopy
+    from io import BytesIO
+    from openpyxl import load_workbook
+    app,c=system;seed(app);sale(c,single_payment_threshold_cents=0)
+    original=buy(c).json
+    old=sale(c,id='old-sale',name='Previous sale',enabled=False,opens_at='2020-01-01T09:00:00-05:00',closes_at='2021-01-01T16:00:00-05:00')
+    sale(c,id='empty-sale',name='Empty past sale',enabled=False,opens_at='2018-01-01T09:00:00-05:00',closes_at='2019-01-01T16:00:00-05:00')
+    records=[]
+    for oid,location,name,employee_id,method,deleted in [
+        ('z-order','Kingston','Zoe','3','credit',False),
+        ('a-order','Garmex','Amy','1','credit',True),
+        ('b-order','Garmex','Bob','2','cod',False),
+        ('c-order','Garmex','=Formula','4','credit',False),
+    ]:
+        o=deepcopy(original);o.update(id=oid,location=location,sale_id=old['id'],sale_name=old['name'],payment_method=method)
+        o['employee'].update(name=name,employee_id=employee_id)
+        if deleted:o.update(deleted_at='2021-01-01',order_status='Deleted',deletion_requires_reconciliation=True)
+        if method=='cod':
+            o.update(payments=[],payment_terms={'method':'cod','label':'Cash on delivery / collection','credit_months':0},payment_status='COD received',payment_received_at='2021-01-02',payment_reference='Receipt 1')
+        records.append(o)
+    with sqlite3.connect(app.config['DB']) as db:
+        for o in records:db.execute('INSERT INTO orders(id,employee,campaign,total,payload) VALUES(?,?,?,?,?)',(o['id'],o['employee']['employee_id'],o['sale_id'],o['total_cents'],json.dumps(o)))
+    page=c.get('/admin/reports')
+    assert page.status_code==200 and b'Previous sale' in page.data and b'Empty past sale' in page.data and b'Deleted' in page.data
+    assert page.data.index(b'=Formula')<page.data.index(b'Amy')<page.data.index(b'Bob')<page.data.index(b'Alex Morgan')<page.data.index(b'Zoe')
+    def workbook(path):
+        response=c.get(path);assert response.status_code==200
+        assert response.mimetype=='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        return load_workbook(BytesIO(response.data))
+    orders=workbook('/admin/reports/orders.xlsx')
+    assert [orders['Orders'].cell(i,1).value for i in range(2,7)]==['c-order','a-order','b-order',original['id'],'z-order']
+    assert [orders['Order Items'].cell(i,1).value for i in range(2,7)]==['c-order','a-order','b-order',original['id'],'z-order']
+    assert orders['Order Items']['J2'].value=='Garmex' and orders['Order Items']['K2'].value=="'=Formula"
+    assert orders['Payroll Schedule']['G2'].value=='Garmex'
+    assert orders['Orders']['C2'].value=="'=Formula"
+    assert 'a-order' not in [row[0].value for row in orders['Payroll Schedule'].iter_rows(min_row=2)]
+    payments=workbook('/admin/reports/payments.xlsx')
+    assert payments.sheetnames==['Payment Terms','Payment Schedule']
+    terms=list(payments['Payment Terms'].values);schedule=list(payments['Payment Schedule'].values)
+    assert [r[4] for r in terms[1:]]==['c-order','a-order','b-order',original['id'],'z-order']
+    assert terms[1][1]=="'=Formula"
+    deleted=next(r for r in terms if r[4]=='a-order')
+    assert deleted[6:9]==('Deleted','2021-01-01','Yes')
+    cod=next(r for r in terms if r[4]=='b-order')
+    assert cod[9]=='cod' and cod[13]=='COD received' and cod[17]=='Receipt 1'
+    assert not any(r[4]=='b-order' for r in schedule[1:])
+    assert not any(r[4]=='a-order' for r in schedule[1:])
+    assert [r[8] for r in schedule[1:] if r[4]=='c-order']==['2027-01','2027-02','2027-03','2027-04']
+    deleted_payments=workbook('/admin/reports/payments.xlsx?view=deleted')
+    assert deleted_payments['Payment Terms']['E2'].value=='a-order'
+    assert deleted_payments['Payment Schedule'].max_row==1
+    for path,sheet,column in [('/admin/reports/orders.xlsx','Orders',1),('/admin/reports/payments.xlsx','Payment Terms',5)]:
+        filtered=workbook(path+'?sale_id=old-sale&location=Garmex&view=active')
+        assert [filtered[sheet].cell(i,column).value for i in range(2,filtered[sheet].max_row+1)]==['c-order','b-order']
+    with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
+    for path in ['/admin/reports','/admin/reports/orders.xlsx','/admin/reports/payments.xlsx']:assert c.get(path).status_code==403
+    c.post('/logout')
+    for path in ['/admin/reports','/admin/reports/orders.xlsx','/admin/reports/payments.xlsx']:assert c.get(path).status_code==401
+
+def test_reports_list_each_order_item_and_quantity(system):
+    from html import escape
+    from io import BytesIO
+    from openpyxl import load_workbook
+    app,c=system;seed(app);sale(c)
+    products=c.get('/api/catalog?sale_id=test-sale').json[:2]
+    items=[dict(sku=p['sku'],uom=next(iter(p['prices'])),quantity=i+2) for i,p in enumerate(products)]
+    quote=c.post('/api/quote',json=dict(items=items,sale_id='test-sale')).json
+    response=c.post('/api/orders',json=dict(request_id='52345678-1234-1234-1234-123456789012',sale_id='test-sale',items=items,location='Head Office',authorize=True,quote_token=quote['quote_token'],quoted_total_cents=quote['total_cents']))
+    assert response.status_code==201
+    order=response.json
+    row=next(row for row in c.get('/admin/reports').get_data(as_text=True).split('<tr>') if order['id'] in row)
+    assert order['employee']['name'] in row
+    for line in order['lines']:
+        assert f"{line['quantity']} {escape(line['uom'])} &times; {escape(line['description'])} ({escape(line['sku'])})" in row
+    workbook=load_workbook(BytesIO(c.get('/admin/reports/orders.xlsx').data))
+    rows=list(workbook['Order Items'].values)[1:]
+    assert [(r[0],r[3],r[5],r[6],r[10]) for r in rows]==[(order['id'],line['sku'],line['quantity'],line['uom'],order['employee']['name']) for line in order['lines']]
+
+def test_pickup_report_groups_items_and_filters(system):
+    from copy import deepcopy
+    from io import BytesIO
+    from openpyxl import load_workbook
+    app,c=system;seed(app);sale(c)
+    original=buy(c).json
+    old=sale(c,id='old-sale',name='Previous sale',enabled=False,opens_at='2020-01-01T09:00:00-05:00',closes_at='2021-01-01T16:00:00-05:00')
+    with sqlite3.connect(app.config['DB']) as db:
+        for oid,location,sub,name,quantity,sale_id,collected,deleted in [
+            ('first','Garmex','amy','Amy',2,'test-sale',False,False),
+            ('second','Garmex','amy','Amy',3,old['id'],True,False),
+            ('deleted','Garmex','amy','Amy',100,'test-sale',False,True),
+            ('third','Kingston','amy','Amy',4,'test-sale',False,False),
+            ('fourth','Garmex','bob','Bob',1,'test-sale',False,False),
+        ]:
+            o=deepcopy(original);o.update(id=oid,location=location,sale_id=sale_id)
+            o['employee'].update(sub=sub,name=name,employee_id=sub.upper())
+            o['lines'][0].update(sku='SKU-1',description='Pepsi Lime 20 Oz',quantity=quantity,uom='Case')
+            if oid=='first':
+                o['lines'].append(dict(sku='SKU-2',description='Pepsi Cherry 12 Oz',quantity=1,uom='Bottle'))
+                o['lines'].append(dict(sku='SKU-1',description='Pepsi Lime 20 Oz',quantity=6,uom='Bottle'))
+            if collected:o['pickup_confirmed_at']='2026-01-01'
+            if deleted:o.update(deleted_at='2026-01-01',order_status='Deleted')
+            db.execute('INSERT INTO orders(id,employee,campaign,total,payload) VALUES(?,?,?,?,?)',(oid,sub,sale_id,o['total_cents'],json.dumps(o)))
+    page=c.get('/admin/reports/pickup')
+    assert page.status_code==200
+    html=page.get_data(as_text=True)
+    assert html.index('Amy')<html.index('Bob')<html.index('Alex Morgan')<html.rindex('Amy')
+    assert '5 Case &times; Pepsi Lime 20 Oz (SKU-1)' in html
+    assert '1 Bottle &times; Pepsi Cherry 12 Oz (SKU-2)' in html
+    assert '6 Bottle &times; Pepsi Lime 20 Oz (SKU-1)' in html
+    assert '100 Case' not in html
+    response=c.get('/admin/reports/pickup.xlsx')
+    assert response.status_code==200
+    rows=list(load_workbook(BytesIO(response.data)).active.values)
+    assert rows[1:4]==[('Garmex','Amy','AMY',5,'Case','Pepsi Lime 20 Oz','SKU-1'),('Garmex','Amy','AMY',1,'Bottle','Pepsi Cherry 12 Oz','SKU-2'),('Garmex','Amy','AMY',6,'Bottle','Pepsi Lime 20 Oz','SKU-1')]
+    assert [(r[0],r[1]) for r in rows[1:]]==[('Garmex','Amy'),('Garmex','Amy'),('Garmex','Amy'),('Garmex','Bob'),('Head Office','Alex Morgan'),('Kingston','Amy')]
+    filtered=c.get('/admin/reports/pickup?sale_id=test-sale&location=Garmex&view=deleted').get_data(as_text=True)
+    assert '2 Case &times; Pepsi Lime 20 Oz' in filtered and '5 Case &times; Pepsi Lime 20 Oz' not in filtered
+    filtered_rows=list(load_workbook(BytesIO(c.get('/admin/reports/pickup.xlsx?sale_id=test-sale&location=Garmex').data)).active.values)
+    assert filtered_rows[1][3]==2 and all(r[0]=='Garmex' for r in filtered_rows[1:])
+    with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
+    for path in ['/admin/reports/pickup','/admin/reports/pickup.xlsx']:assert c.get(path).status_code==403
+    c.post('/logout')
+    for path in ['/admin/reports/pickup','/admin/reports/pickup.xlsx']:assert c.get(path).status_code==401
+
 def test_stale_quote(system):
     app,c=system;seed(app);sale(c)
     items=[dict(sku='AA583001',uom='Case',quantity=1)]

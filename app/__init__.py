@@ -236,10 +236,10 @@ def create_app(test_config=None):
                 db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(o),order_id))
                 db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'employee_reported_pickup',order_id))
         return jsonify(o)
-    def report_data():
+    def report_data(default_view='active',*,view=None):
         with sqlite3.connect(app.config['DB']) as db:orders=[dict(json.loads(r[0]),sync_status=r[1]) for r in db.execute('SELECT payload,sync_status FROM orders ORDER BY rowid DESC')]
         selected=request.args.get('sale_id','');location=request.args.get('location','')
-        view=request.args.get('view','active')
+        if view is None:view=request.args.get('view',default_view)
         orders=[o for o in orders if view=='all' or (bool(o.get('deleted_at')) if view=='deleted' else not o.get('deleted_at'))]
         return [o for o in orders if (not selected or o['sale_id']==selected) and (not location or o['location']==location)]
     @app.get('/admin/dashboard')
@@ -253,6 +253,32 @@ def create_app(test_config=None):
         admin()
         from .reporting import export_orders
         return send_file(export_orders(report_data()),as_attachment=True,download_name='CBL_Sales_and_Pickup_Signoff.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    @app.get('/admin/reports')
+    def reports():
+        admin()
+        from .reporting import sorted_orders
+        sales=sorted(all_sales(),key=lambda sale:(sale['opens_at'],sale['name']),reverse=True)
+        return render_template('reports.html',sales=sales,orders=sorted_orders(report_data('all')),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'))
+    @app.get('/admin/reports/orders.xlsx')
+    def download_report_orders():
+        admin()
+        from .reporting import export_orders, sorted_orders
+        return send_file(export_orders(sorted_orders(report_data('all')),grouped=True),as_attachment=True,download_name='CBL_All_Orders.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    @app.get('/admin/reports/payments.xlsx')
+    def download_report_payments():
+        admin()
+        from .reporting import export_payment_terms
+        return send_file(export_payment_terms(report_data('all')),as_attachment=True,download_name='CBL_Payment_Terms_and_Schedule.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    @app.get('/admin/reports/pickup')
+    def pickup_report():
+        admin()
+        from .reporting import pickup_groups
+        return render_template('pickup_report.html',groups=pickup_groups(report_data(view='active')),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''))
+    @app.get('/admin/reports/pickup.xlsx')
+    def download_pickup_report():
+        admin()
+        from .reporting import export_pickup, pickup_groups
+        return send_file(export_pickup(pickup_groups(report_data(view='active'))),as_attachment=True,download_name='CBL_Pickup_Items.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     @app.post('/admin/orders/<order_id>')
     def update_order(order_id):
         u=admin();data=request.get_json() or {}

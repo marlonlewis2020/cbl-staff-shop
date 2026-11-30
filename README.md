@@ -13,6 +13,7 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 - Server-calculated checkout, signed review token, recorded deduction authorization, protected order history and idempotent submissions.
 - Separate employee pickup report and admin collection confirmation linked to a signed pickup sheet reference. Pickup never marks payroll paid.
 - Admin dashboard filtered by sale and distribution centre. Download Excel with Orders, Order Items, Payroll Schedule and a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
+- Admin reports page with sales history and separate order and payment-term/schedule Excel exports, sorted by distribution centre and employee.
 - Local transactional SQLite order store, audit records and delegated Microsoft Graph Excel append connector.
 
 ## Start locally
@@ -96,6 +97,10 @@ Graph line exports repeat order subtotal/grand total on every line. Deduplicate 
 Employees use My orders → I picked up this order. This records a timestamp and sets employee-reported status. An admin uses /admin/dashboard → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same dashboard allows P&C officer, customer service representative and sales order number to be recorded.
 
 Filter by sale/location before Download Excel + pickup sign-off. The workbook contains all matching orders and their line details. Print Pickup Sign-off in landscape A3, with repeated headers. Signature cells remain blank for actual employee signatures. Excel exports are admin-only, and cell text is escaped against spreadsheet formula injection.
+
+The admin Reports page lists all configured sales, including closed or disabled sales with no orders, and shows each employee's ordered items and quantities. Its order list and both exports default to all orders, including deleted orders; sale, location, and order-status filters apply to the downloads. Both exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule.
+
+The separate Pickup items report and Excel download show non-deleted orders, including already collected orders. They combine quantities for matching material code, item description and order unit across each employee's orders at a location, sorted by location and employee. Filter by sale and location to prepare a particular pickup; different variants and units remain separate.
 
 ## Files
 

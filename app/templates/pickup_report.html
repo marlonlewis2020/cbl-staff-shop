@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row"><h1>Pickup items report</h1><a class="button secondary" href="{{url_for('reports')}}">Sales reports</a></div>
+<p>Items from all non-deleted orders, including orders already collected. Matching items are combined per employee and location. Filter by sale to prepare for a specific pickup.</p>
+<form class="filters" method="get">
+  <select name="sale_id" aria-label="Sale filter"><option value="">All sales</option>{% for sale in sales %}<option value="{{sale.id}}" {% if selected_sale==sale.id %}selected{% endif %}>{{sale.name}}</option>{% endfor %}</select>
+  <select name="location" aria-label="Location filter"><option value="">All locations</option>{% for location in locations %}<option value="{{location}}" {% if selected_location==location %}selected{% endif %}>{{location}}</option>{% endfor %}</select>
+  <button>Apply filters</button>
+  <a class="button secondary" href="{{url_for('download_pickup_report',sale_id=selected_sale,location=selected_location)}}">Download pickup items Excel</a>
+</form>
+<div class="panel scroll"><table><thead><tr><th>Location</th><th>Employee</th><th>Items</th></tr></thead><tbody>
+{% for group in groups %}<tr><td>{{group.location}}</td><td>{{group.employee.name}}<br>{{group.employee.employee_id}}</td><td>{% for (sku,description,uom),quantity in group['items'].items() %}<div>{{quantity}} {{uom}} &times; {{description}} ({{sku}})</div>{% endfor %}</td></tr>
+{% else %}<tr><td colspan="3">No pickup items match these filters.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

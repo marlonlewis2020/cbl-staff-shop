@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row"><h1>Sales reports</h1><a class="button secondary" href="{{url_for('dashboard')}}">Sales dashboard</a><a class="button secondary" href="{{url_for('pickup_report',sale_id=selected_sale,location=selected_location)}}">Pickup items report</a></div>
+<p>Review sales and historical orders, including deleted orders. Order and payment downloads follow the filters below and are sorted by location and employee.</p>
+<form class="filters" method="get">
+  <select name="sale_id" aria-label="Sale filter"><option value="">All sales</option>{% for sale in sales %}<option value="{{sale.id}}" {% if selected_sale==sale.id %}selected{% endif %}>{{sale.name}}</option>{% endfor %}</select>
+  <select name="location" aria-label="Location filter"><option value="">All locations</option>{% for location in locations %}<option value="{{location}}" {% if selected_location==location %}selected{% endif %}>{{location}}</option>{% endfor %}</select>
+  <select name="view" aria-label="Order status view"><option value="all" {% if selected_view=='all' %}selected{% endif %}>All orders</option><option value="active" {% if selected_view=='active' %}selected{% endif %}>Active orders</option><option value="deleted" {% if selected_view=='deleted' %}selected{% endif %}>Deleted orders</option></select>
+  <button>Apply filters</button>
+  <a class="button secondary" href="{{url_for('download_report_orders',sale_id=selected_sale,location=selected_location,view=selected_view)}}">Download orders Excel</a>
+  <a class="button secondary" href="{{url_for('download_report_payments',sale_id=selected_sale,location=selected_location,view=selected_view)}}">Download payment terms and schedule Excel</a>
+</form>
+<h2>Sales history</h2>
+<div class="panel scroll"><table><thead><tr><th>Sale</th><th>Opens</th><th>Closes</th><th>Pickup date</th><th>Status</th></tr></thead><tbody>
+{% for sale in sales %}<tr><td><a href="{{url_for('reports',sale_id=sale.id,location=selected_location,view=selected_view)}}">{{sale.name}}</a></td><td>{{sale.opens_at}}</td><td>{{sale.closes_at}}</td><td>{{sale.pickup_date or 'To be confirmed'}}</td><td>{{'Enabled' if sale.enabled else 'Disabled'}}</td></tr>
+{% else %}<tr><td colspan="5">No sales have been configured.</td></tr>{% endfor %}
+</tbody></table></div>
+<h2>Orders ({{orders|length}})</h2>
+<div class="panel scroll"><table><thead><tr><th>Location</th><th>Employee</th><th>Sale</th><th>Order</th><th>Items ordered</th><th>Order date</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>
+{% for o in orders %}<tr><td>{{o.location}}</td><td>{{o.employee.name}}<br>{{o.employee.employee_id}}</td><td>{{o.sale_name}}</td><td><a href="{{url_for('invoice',order_id=o.id)}}">{{o.id}}</a></td><td>{% for line in o.lines %}<div>{{line.quantity}} {{line.uom}} &times; {{line.description}} ({{line.sku}})</div>{% endfor %}</td><td>{{o.order_date}}</td><td>JMD {{'{:,.2f}'.format(o.total_cents/100)}}</td><td>{{'COD' if o.get('payment_method')=='cod' else 'Salary deduction'}}<br>{{o.get('payment_status',o.payroll_status)}}</td><td>{{o.order_status}}{% if o.get('deletion_requires_reconciliation') %}<br>Reconciliation required{% endif %}</td></tr>
+{% else %}<tr><td colspan="9">No orders match these filters.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="muted">The payment schedule excludes deleted orders and is not proof of payroll deduction. Deleted orders remain in Payment Terms when included by the filter. COD orders appear in Payment Terms, not the payroll schedule. The orders workbook excludes deleted orders from its operational Payroll Schedule and Pickup Sign-off sheets.</p>
+{% endblock %}
