@@ -18,6 +18,11 @@ def create_app(test_config=None):
     app.config.update(SECRET_KEY=secret or secrets.token_hex(32),DEMO=demo,SESSION_TYPE='filesystem',SESSION_FILE_DIR=str(ROOT/'instance/sessions'),SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE')=='true',PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),DB=str(ROOT/os.getenv('DATABASE_PATH','instance/orders.sqlite')))
     if test_config:app.config.update(test_config)
     Path(app.config['DB']).parent.mkdir(parents=True,exist_ok=True)
+    @app.before_request
+    def limit_product_upload():
+        if request.path=='/admin/products/import':
+            from .product_spreadsheet import MAX_FILE_BYTES
+            request.max_content_length=MAX_FILE_BYTES+1024*1024
     Session(app); CSRFProtect(app)
     with sqlite3.connect(app.config['DB']) as db:
         db.execute('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, total INTEGER, payload TEXT, sync_status TEXT DEFAULT "pending", UNIQUE(employee,campaign,id))')
@@ -101,11 +106,11 @@ def create_app(test_config=None):
     @app.errorhandler(HTTPException)
     def http_failure(error):
         if request.path.startswith('/.well-known/') or request.path.startswith('/static/'):return error
-        if request.is_json or request.path.startswith('/api/'):return jsonify(error=error.description),error.code
+        if request.is_json or request.path.startswith('/api/') or request.path=='/admin/products/import':return jsonify(error=error.description),error.code
         return render_template('error.html',error=error),error.code
     @app.errorhandler(500)
     def unexpected_failure(error):
-        if request.is_json or request.path.startswith('/api/'):return jsonify(error='The server could not complete this action. Check its status before retrying.'),500
+        if request.is_json or request.path.startswith('/api/') or request.path=='/admin/products/import':return jsonify(error='The server could not complete this action. Check its status before retrying.'),500
         return render_template('error.html',error=error),500
     @app.after_request
     def headers(response):
@@ -502,9 +507,65 @@ def create_app(test_config=None):
         product['category']=product_category(product)
         return product
 
-    def write_product(db,user,product):
-        db.execute('INSERT INTO products(sku,payload,deleted) VALUES(?,?,0) ON CONFLICT(sku) DO UPDATE SET payload=excluded.payload,deleted=0',(product['sku'],json.dumps(product)))
-        db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),user['sub'],'save_product',json.dumps(product)))
+    def write_product(db,user,product,deleted=None):
+        db.execute('INSERT INTO products(sku,payload,deleted) VALUES(?,?,?) ON CONFLICT(sku) DO UPDATE SET payload=excluded.payload,deleted=excluded.deleted',(product['sku'],json.dumps(product),deleted or 0))
+        detail=product if deleted is None else dict(product,inactive=bool(deleted))
+        db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),user['sub'],'save_product',json.dumps(detail)))
+
+    @app.get('/admin/products.xlsx')
+    def product_export():
+        admin()
+        from .product_spreadsheet import export_products
+        with sqlite3.connect(app.config['DB']) as db:
+            products=[(json.loads(payload),deleted) for payload,deleted in db.execute('SELECT payload,deleted FROM products')]
+        return send_file(export_products(products),as_attachment=True,download_name='CBL_Products.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+    @app.post('/admin/products/import')
+    def product_import():
+        u=admin()
+        from .product_spreadsheet import MAX_FILE_BYTES, parse_products, fingerprint
+        upload=request.files.get('file')
+        if not upload:return jsonify(error='Choose an Excel workbook to upload.'),400
+        try:
+            rows=parse_products(upload.stream.read(MAX_FILE_BYTES+1))
+            prepared=[]
+            with sqlite3.connect(app.config['DB']) as db:
+                db.execute('BEGIN IMMEDIATE')
+                for row_number,values,baseline in rows:
+                    sku=values['sku']
+                    row=db.execute('SELECT payload,deleted FROM products WHERE sku=?',(sku,)).fetchone()
+                    previous=json.loads(row[0]) if row else {}
+                    original=baseline['values'] if baseline else None
+                    if row and not original:
+                        raise ValueError(f'Row {row_number}: {sku} already exists but its original row information is missing. Download a fresh workbook.')
+                    if original and original['sku']!=sku:
+                        if row:raise ValueError(f'Row {row_number}: Material code belongs to a different existing product. Download a fresh workbook.')
+                        original=None
+                    if original and original==values:
+                        continue
+                    if original and (not row or fingerprint(previous,row[1])!=baseline['fingerprint']):
+                        raise ValueError(f'Row {row_number}: {sku} changed since download. Download a fresh workbook before editing it.')
+                    prices={unit:values[key] for unit,key in [('Pack','pack_price'),('Bottle','bottle_price')] if values[key] is not None}
+                    data={key:values[key] for key in ['sku','name','category','image','image_source','image_note']}
+                    data['prices']=prices
+                    for key in ['family','group_name','flavour','size_pack','pack_quantity']:
+                        if not original or values[key]!=original[key]:data[key]=values[key]
+                    if not original or values['category']!=original['category']:data['category_explicit']=True
+                    try:
+                        product=product_payload(data,previous)
+                    except HTTPException as error:
+                        description=error.description
+                        if description=='The browser (or proxy) sent a request that this server could not understand.':
+                            description='Check the product image and image source; use HTTPS URLs or valid local paths.'
+                        raise ValueError(f'Row {row_number}: {description}') from None
+                    if original:
+                        if all(values[key]==original[key] for key in ['pack_price','bottle_price']):product['prices']=previous['prices']
+                        if values['category']==original['category'] and 'category' in previous:product['category']=previous['category']
+                    prepared.append((product,values['inactive']))
+                for product,inactive in prepared:write_product(db,u,product,int(inactive))
+            return jsonify(updated=len(prepared),skipped=len(rows)-len(prepared))
+        except ValueError as error:
+            return jsonify(error=str(error)),400
 
     @app.post('/admin/products')
     def product_save():
