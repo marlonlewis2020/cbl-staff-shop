@@ -77,6 +77,123 @@ def test_admin_crud(system):
     assert c.post('/admin/products',json={'sku':'TESTSKU','delete':True}).status_code==200
     assert not any(p['sku']=='TESTSKU' for p in c.get('/api/catalog').json)
 
+def product_workbook(c):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    response=c.get('/admin/products.xlsx')
+    assert response.status_code==200
+    return load_workbook(BytesIO(response.data))
+
+def upload_products(c,book):
+    from io import BytesIO
+    stream=BytesIO();book.save(stream);stream.seek(0)
+    return c.post('/admin/products/import',data={'file':(stream,'products.xlsx')})
+
+def workbook_row(book,sku):
+    sheet=book['Products']
+    return next(row for row in sheet.iter_rows(min_row=2) if row[0].value==sku)
+
+def test_product_workbook_unchanged_and_omitted_rows_are_untouched(system):
+    app,c=system;seed(app)
+    with sqlite3.connect(app.config['DB']) as db:
+        before=db.execute('SELECT sku,payload,deleted FROM products ORDER BY sku').fetchall()
+    book=product_workbook(c)
+    book['Products'].delete_rows(2)
+    response=upload_products(c,book)
+    assert response.status_code==200,response.json
+    assert response.json['updated']==0
+    with sqlite3.connect(app.config['DB']) as db:
+        assert db.execute('SELECT sku,payload,deleted FROM products ORDER BY sku').fetchall()==before
+        assert db.execute("SELECT COUNT(*) FROM audit WHERE action='save_product'").fetchone()[0]==0
+
+def test_product_workbook_creates_updates_and_reactivates(system):
+    app,c=system;seed(app);sale(c)
+    order=buy(c);assert order.status_code==201
+    old_line=order.json['lines'][0]
+    book=product_workbook(c)
+    row=workbook_row(book,'AA583001')
+    row[1].value='Updated description';row[8].value=1234.56;row[13].value='Yes'
+    sheet=book['Products']
+    new=[cell.value for cell in row];new[0]='NEW-EXCEL';new[1]='New drink';new[3]='New family';new[5]='Mango';new[13]='No'
+    sheet.append(new)
+    result=upload_products(c,book)
+    assert result.status_code==200,result.json
+    assert result.json['updated']==2
+    assert not any(p['sku']=='AA583001' for p in c.get('/api/catalog').json)
+    created=next(p for p in c.get('/api/catalog').json if p['sku']=='NEW-EXCEL')
+    assert created['family']=='New family' and created['flavour']=='Mango' and created['prices']['Pack']==123456
+    assert c.get('/api/orders').json[0]['lines'][0]==old_line
+    book=product_workbook(c);row=workbook_row(book,'AA583001');assert row[13].value=='Yes';row[13].value='No'
+    assert upload_products(c,book).status_code==200
+    assert next(p for p in c.get('/api/catalog').json if p['sku']=='AA583001')['name']=='Updated description'
+
+def test_product_workbook_rejects_bad_rows_and_stale_edits_atomically(system):
+    app,c=system;seed(app)
+    for problem in ['duplicate','formula','status','price','missing baseline']:
+        book=product_workbook(c);sheet=book['Products'];first=workbook_row(book,'AA583001')
+        first[1].value='Must not save'
+        if problem=='duplicate':sheet.append([cell.value for cell in first])
+        elif problem=='formula':first[1].value='=1+1'
+        elif problem=='status':first[13].value='maybe'
+        elif problem=='price':first[8].value=-1
+        else:first[14].value=None
+        response=upload_products(c,book)
+        assert response.status_code==400 and 'Row ' in response.json['error'],response.json
+        assert next(p for p in c.get('/api/catalog').json if p['sku']=='AA583001')['name']!='Must not save'
+    book=product_workbook(c);first=workbook_row(book,'AA583001');first[1].value='Stale update'
+    current=next(p for p in c.get('/api/catalog').json if p['sku']=='AA583001')
+    current['name']='Newer update';assert c.post('/admin/products',json=current).status_code==200
+    response=upload_products(c,book)
+    assert response.status_code==400 and 'changed since download' in response.json['error']
+    assert next(p for p in c.get('/api/catalog').json if p['sku']=='AA583001')['name']=='Newer update'
+
+def test_product_workbook_preserves_legacy_fields_and_skips_stale_unchanged(system):
+    app,c=system;seed(app)
+    with sqlite3.connect(app.config['DB']) as db:
+        original=json.loads(db.execute("SELECT payload FROM products WHERE sku='AA583001'").fetchone()[0])
+    assert 'family' not in original and 'flavour' not in original and 'Case' in original['prices']
+    book=product_workbook(c);row=workbook_row(book,'AA583001');row[13].value='Yes'
+    assert upload_products(c,book).status_code==200
+    with sqlite3.connect(app.config['DB']) as db:
+        payload,deleted=db.execute("SELECT payload,deleted FROM products WHERE sku='AA583001'").fetchone()
+    assert json.loads(payload)==original and deleted==1
+    stale=product_workbook(c)
+    current=product_workbook(c);workbook_row(current,'AA583001')[13].value='No'
+    assert upload_products(c,current).status_code==200
+    result=upload_products(c,stale)
+    assert result.status_code==200 and result.json['updated']==0
+    assert any(p['sku']=='AA583001' for p in c.get('/api/catalog').json)
+
+def test_product_workbook_exports_text_as_literal(system):
+    app,c=system;seed(app)
+    product=dict(sku='TEXT1',name='=1+1',category='Other',prices={'Bottle':100})
+    assert c.post('/admin/products',json=product).status_code==200
+    book=product_workbook(c)
+    cell=workbook_row(book,'TEXT1')[1]
+    assert cell.value=='=1+1' and cell.data_type=='s'
+    assert upload_products(c,book).status_code==200
+
+def test_product_workbook_permissions_and_bad_file(system):
+    from io import BytesIO
+    app,c=system;seed(app)
+    assert c.post('/admin/products/import',data={'file':(BytesIO(b'not excel'),'bad.xlsx')}).status_code==400
+    app.config['WTF_CSRF_ENABLED']=True
+    assert c.post('/admin/products/import',data={'file':(BytesIO(b'bad'),'bad.xlsx')}).status_code==400
+    app.config['WTF_CSRF_ENABLED']=False
+    with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
+    assert c.get('/admin/products.xlsx').status_code==403
+    assert c.post('/admin/products/import',data={'file':(BytesIO(b'bad'),'bad.xlsx')}).status_code==403
+
+def test_admin_sections_show_selected_view(system):
+    app,c=system;seed(app)
+    sales=c.get('/admin?section=sales').get_data(as_text=True)
+    products=c.get('/admin?section=products').get_data(as_text=True)
+    assert 'href="/admin?section=sales" aria-current="page"' in sales
+    assert 'href="/admin?section=products" aria-current="page"' in products
+    assert '<div hidden><section class="panel sale-settings">' in products
+    assert '<div hidden>\n<p>Add, edit or remove products.' in sales
+    assert '<div hidden>\n<p>Add, edit or remove products.' not in products
+
 def test_saving_multiple_flavours_and_adding_to_existing_product(system):
     app,c=system;seed(app)
     shared=dict(name='Fizz',category='CSD',family='Fizz family',group_name='Fizz',size_pack='500 ml',pack_quantity=6,prices={'Pack':12000})
