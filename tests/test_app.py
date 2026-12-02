@@ -33,8 +33,8 @@ def test_catalog_and_access(system):
     app,c=system
     assert c.get('/api/catalog').json==[]
     assert c.get('/admin').status_code==403
-    assert c.get('/setup').status_code==403
-    assert c.post('/setup',data={'token':'test-token','admins':'DEMO'}).status_code==403
+    assert c.get('/setup').status_code==410
+    assert c.post('/setup',data={'token':'test-token','admins':'DEMO'}).status_code==410
     c.post('/logout');assert c.get('/api/catalog').status_code==401
 
 def test_navigation_is_admin_only_and_signout_is_available(system):
@@ -77,11 +77,116 @@ def test_admin_crud(system):
     assert c.post('/admin/products',json={'sku':'TESTSKU','delete':True}).status_code==200
     assert not any(p['sku']=='TESTSKU' for p in c.get('/api/catalog').json)
 
+def test_saving_multiple_flavours_and_adding_to_existing_product(system):
+    app,c=system;seed(app)
+    shared=dict(name='Fizz',category='CSD',family='Fizz family',group_name='Fizz',size_pack='500 ml',pack_quantity=6,prices={'Pack':12000})
+    mango=dict(shared,sku='FIZZ1',flavour='Mango')
+    lime=dict(shared,sku='FIZZ2',flavour='Lime',prices={'Pack':15000})
+    assert c.post('/admin/products/variants',json={'products':[mango,lime]}).status_code==200
+    saved={p['sku']:p for p in c.get('/api/catalog').json}
+    assert (saved['FIZZ1']['flavour'],saved['FIZZ2']['flavour'])==('Mango','Lime')
+    assert saved['FIZZ2']['prices']=={'Pack':15000}
+    sale(c)
+    assert buy(c,sku='FIZZ2',uom='Pack').json['lines'][0]['description']=='Fizz · Lime · 500 ml'
+    mango['prices']={'Pack':13000}
+    orange=dict(shared,sku='FIZZ3',flavour='Orange')
+    assert c.post('/admin/products/variants',json={'products':[mango,orange],'edit_sku':'FIZZ1'}).status_code==200
+    saved={p['sku']:p for p in c.get('/api/catalog').json}
+    assert saved['FIZZ1']['prices']=={'Pack':13000} and saved['FIZZ3']['flavour']=='Orange'
+    assert c.get('/api/orders').json[0]['lines'][0]['unit_price_cents']==15000
+
+def test_variant_batch_rejects_conflicts_without_partial_changes(system):
+    app,c=system;seed(app)
+    base=dict(name='Fizz',category='CSD',family='Fizz',group_name='Fizz',flavour='Mango',prices={'Pack':12000})
+    first=dict(base,sku='NEWFLAVOUR')
+    for second,status in [(dict(base,sku='NEWFLAVOUR'),400),(dict(base,sku='AA583001'),409),(dict(base,sku='BAD2',prices={}),400),(dict(base,sku='BAD2',flavour='  '),400)]:
+        response=c.post('/admin/products/variants',json={'products':[first,second]})
+        assert response.status_code==status
+        assert not any(p['sku']=='NEWFLAVOUR' for p in c.get('/api/catalog').json)
+    assert c.post('/admin/products/variants',json={'products':[first],'edit_sku':'NEWFLAVOUR'}).status_code==409
+    with sqlite3.connect(app.config['DB']) as db:
+        assert db.execute("SELECT COUNT(*) FROM audit WHERE action='save_product'").fetchone()[0]==0
+    with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
+    assert c.post('/admin/products/variants',json={'products':[first]}).status_code==403
+
+def test_admin_product_attributes_and_order_snapshots(system):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    app,c=system;seed(app)
+    product=dict(sku='NEW1',name='Fizz drink',category='CSD',category_explicit=True,family='New Family',group_name='Fizz',flavour='Mango',size_pack='500 ml, 6 pack',pack_quantity=6,prices={'Pack':12000,'Bottle':2000})
+    assert c.post('/admin/products',json=product).status_code==200
+    saved=next(p for p in c.get('/api/catalog').json if p['sku']=='NEW1')
+    for key in ['family','group_name','flavour','size_pack','pack_quantity','prices']:assert saved[key]==product[key]
+    sale(c)
+    order=buy(c,sku='NEW1',uom='Pack');assert order.status_code==201
+    line=order.json['lines'][0]
+    assert line['description']=='Fizz drink · Mango · 500 ml, 6 pack'
+    assert line['uom']=='Pack' and line['unit_price_cents']==12000
+    product.update(flavour='Lime',size_pack='1 litre',pack_quantity=12,prices={'Bottle':3000})
+    assert c.post('/admin/products',json=product).status_code==200
+    assert c.get('/api/orders').json[0]['lines'][0]==line
+    orders=load_workbook(BytesIO(c.get('/admin/reports/orders.xlsx').data))
+    assert orders['Order Items']['E2'].value==line['description']
+    pickup=load_workbook(BytesIO(c.get('/admin/reports/pickup.xlsx').data))
+    assert list(pickup.active.values)[1][3:]==(1,'Pack',line['description'],'NEW1')
+    assert buy(c,sku='NEW1',uom='Pack',key='22345678-1234-1234-1234-123456789012').status_code==400
+
+def test_product_metadata_script_loads_before_page_scripts(system):
+    app,c=system;seed(app)
+    for path,script in [('/admin',b'/static/admin.js'),('/',b'/static/shop.js')]:
+        page=c.get(path).data
+        assert page.index(b'/static/product-metadata.js')<page.index(script)
+
+def test_case_prices_are_exposed_as_pack_and_legacy_orders_remain_unchanged(system):
+    app,c=system;seed(app);sale(c)
+    product=next(p for p in c.get('/api/catalog').json if p['sku']=='AA583001')
+    assert product['prices']=={'Pack':368000}
+    old=buy(c).json
+    with sqlite3.connect(app.config['DB']) as db:
+        old['lines'][0]['uom']='Case'
+        db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(old),old['id']))
+        payload=json.loads(db.execute('SELECT payload FROM products WHERE sku=?',(product['sku'],)).fetchone()[0])
+        payload['prices']['Pack']=123000
+        db.execute('UPDATE products SET payload=? WHERE sku=?',(json.dumps(payload),product['sku']))
+    assert next(p for p in c.get('/api/catalog').json if p['sku']==product['sku'])['prices']=={'Pack':123000}
+    result=buy(c,uom='Case',key='22345678-1234-1234-1234-123456789012')
+    assert result.status_code==201
+    assert result.json['lines'][0]['uom']=='Pack' and result.json['lines'][0]['unit_price_cents']==123000
+    assert next(o for o in c.get('/api/orders').json if o['id']==old['id'])['lines'][0]['uom']=='Case'
+    duplicate=[dict(sku=product['sku'],uom=unit,quantity=1) for unit in ['Case','Pack']]
+    assert c.post('/api/quote',json=dict(sale_id='test-sale',items=duplicate)).status_code==400
+    data=dict(sku=product['sku'],name=product['name'],category=product['category'],prices={'Case':50000,'Pack':60000})
+    assert c.post('/admin/products',json=data).status_code==200
+    assert next(p for p in c.get('/api/catalog').json if p['sku']==product['sku'])['prices']=={'Pack':60000}
+
+def test_product_metadata_validation_and_legacy_preservation(system):
+    app,c=system;seed(app)
+    original=next(p for p in c.get('/api/catalog').json if p['sku']=='AA583001')
+    assert original.get('pack_quantity')
+    update=dict(sku=original['sku'],name=original['name'],category=original['category'],prices=original['prices'])
+    assert c.post('/admin/products',json=update).status_code==200
+    updated=next(p for p in c.get('/api/catalog').json if p['sku']==original['sku'])
+    assert updated['pack_quantity']==original['pack_quantity'] and updated['source_row']==original['source_row']
+    for extra in [dict(flavour=['Mango']),dict(size_pack='x'*101),dict(pack_quantity=0),dict(pack_quantity=True),dict(prices={'Pack':-1}),dict(category_explicit='yes')]:
+        assert c.post('/admin/products',json=dict(update,**extra)).status_code==400
+
+def test_custom_category_is_selectable_and_explicit_category_is_respected(system):
+    app,c=system;seed(app)
+    data=dict(sku='NEWBIB2',name='Example BIB',category='Custom',category_explicit=True,family='New Family',prices={'Pack':10000})
+    assert c.post('/admin/products',json=data).status_code==200
+    assert next(p for p in c.get('/api/catalog').json if p['sku']==data['sku'])['category']=='CUSTOM'
+    assert b'value="CUSTOM"' in c.get('/admin').data
+    sale(c,product_selection_mode='categories',selected_categories=['CUSTOM'])
+    assert [p['sku'] for p in c.get('/api/catalog?sale_id=test-sale').json]==['NEWBIB2']
+
 def test_order_limits_duplicate_and_snapshot(system):
     app,c=system;seed(app);sale(c,max_total_quantity=1)
-    r=buy(c);assert r.status_code==201,r.data
+    items=[dict(sku='AA583001',uom='Case',quantity=1)]
+    q=c.post('/api/quote',json=dict(items=items,sale_id='test-sale')).json
+    request=dict(request_id='12345678-1234-1234-1234-123456789012',sale_id='test-sale',items=items,location='Head Office',authorize=True,quote_token=q['quote_token'],quoted_total_cents=q['total_cents'])
+    r=c.post('/api/orders',json=request);assert r.status_code==201,r.data
     assert r.json['total_cents']==368000
-    assert buy(c).status_code==200
+    assert c.post('/api/orders',json=request).status_code==200
     assert buy(c,key='22345678-1234-1234-1234-123456789012').status_code==400
     assert len(c.get('/api/orders').json)==1
     assert c.get('/api/orders').json[0]['lines'][0]['unit_price_cents']==368000
@@ -99,34 +204,54 @@ def test_distinct_products_across_orders(system):
     assert buy(c).status_code==201
     assert buy(c,sku='BA003414',key='22345678-1234-1234-1234-123456789012').status_code==400
 
+@pytest.mark.parametrize('limits,items,message',[
+    (dict(max_spend_cents=368000),[dict(sku='AA583001',uom='Case',quantity=2)],'spending limit'),
+    (dict(max_total_quantity=1),[dict(sku='AA583001',uom='Case',quantity=2)],'Total quantity limit'),
+    (dict(max_distinct_products=1),[dict(sku='AA583001',uom='Case',quantity=1),dict(sku='BA003414',uom='Case',quantity=1)],'Distinct-product limit'),
+    (dict(product_limits={'AA583001':{'max_quantity':1}}),[dict(sku='AA583001',uom='Case',quantity=2)],'Product quantity limit'),
+    (dict(product_limits={'AA583001':{'max_cost_cents':368000}}),[dict(sku='AA583001',uom='Case',quantity=2)],'Product spending limit'),
+])
+def test_quote_enforces_sale_limits(system,limits,items,message):
+    app,c=system;seed(app);sale(c,**limits)
+    allowed=c.post('/api/quote',json=dict(sale_id='test-sale',items=[dict(sku='AA583001',uom='Case',quantity=1)]))
+    assert allowed.status_code==200
+    rejected=c.post('/api/quote',json=dict(sale_id='test-sale',items=items))
+    assert rejected.status_code==400 and message in rejected.json['error']
+
+def test_quote_counts_previous_orders_and_submit_rechecks(system):
+    app,c=system;seed(app);sale(c,max_spend_cents=736000,max_total_quantity=2)
+    assert buy(c).status_code==201
+    items=[dict(sku='AA583001',uom='Case',quantity=1)]
+    quote=c.post('/api/quote',json=dict(sale_id='test-sale',items=items))
+    assert quote.status_code==200
+    too_many=c.post('/api/quote',json=dict(sale_id='test-sale',items=[dict(sku='AA583001',uom='Case',quantity=2)]))
+    assert too_many.status_code==400
+    assert buy(c,key='22345678-1234-1234-1234-123456789012').status_code==201
+    request=dict(request_id='32345678-1234-1234-1234-123456789012',sale_id='test-sale',items=items,location='Head Office',authorize=True,quote_token=quote.json['quote_token'],quoted_total_cents=quote.json['total_cents'])
+    assert c.post('/api/orders',json=request).status_code==400
+
+def test_submission_rechecks_sale_changed_during_request(system,monkeypatch):
+    import app as module
+    app,c=system;seed(app);configured=sale(c)
+    items=[dict(sku='AA583001',uom='Case',quantity=1)]
+    quote=c.post('/api/quote',json=dict(sale_id='test-sale',items=items)).json
+    original=module.payment_terms
+    def change_sale(*args):
+        configured['max_spend_cents']=100
+        with sqlite3.connect(app.config['DB']) as db:db.execute('UPDATE sales SET payload=? WHERE id=?',(json.dumps(configured),configured['id']))
+        return original(*args)
+    monkeypatch.setattr(module,'payment_terms',change_sale)
+    request=dict(request_id='72345678-1234-1234-1234-123456789012',sale_id='test-sale',items=items,location='Head Office',authorize=True,quote_token=quote['quote_token'],quoted_total_cents=quote['total_cents'])
+    response=c.post('/api/orders',json=request)
+    assert response.status_code==400 and 'Review and authorize again' in response.json['error']
+    assert c.get('/api/orders').json==[]
+
 def test_bad_units_quantities_and_price_change(system):
     app,c=system;seed(app);sale(c)
     assert buy(c,uom='Bottle').status_code==400
     assert buy(c,quantity=-1).status_code==400
     r=c.post('/api/orders',json=dict(request_id='12345678-1234-1234-1234-123456789012',sale_id='test-sale',items=[dict(sku='AA583001',uom='Case',quantity=1)],location='Head Office',authorize=True,quoted_total_cents=1))
     assert r.status_code==400
-
-def test_bootstrap_requires_verified_marlon(system,monkeypatch,tmp_path):
-    app,c=system;app.config['DEMO']=False
-    roster=tmp_path/'roster.json';roster.write_text(json.dumps([dict(sub='marlon',name='Marlon Lewis',email='marlonl@cbljm.co',active=True,permanent=True,employee_id='M',location='Head Office')]))
-    monkeypatch.setenv('ELIGIBLE_EMPLOYEES_FILE',str(roster))
-    # Demo mode is captured at app construction: build a separate live app.
-    monkeypatch.setenv('APP_MODE','live');monkeypatch.setenv('SECRET_KEY','a'*64)
-    live=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'live.sqlite'),'SESSION_FILE_DIR':str(tmp_path/'live-sessions')});lc=live.test_client()
-    live.extensions['bamboohr'].employee=lambda employee_id:json.loads(roster.read_text())[0]
-    live.extensions['bamboohr'].eligible_users=lambda:json.loads(roster.read_text())
-    live.extensions['bamboohr'].admin_candidates=lambda:json.loads(roster.read_text())
-    with lc.session_transaction() as sess:sess['user']=json.loads(roster.read_text())[0]
-    assert lc.get('/setup').status_code==403
-    with lc.session_transaction() as sess:sess['verified_email']='wrong@example.com'
-    assert lc.post('/setup',data={'token':'test-token','admins':'marlon'}).status_code==403
-    with lc.session_transaction() as sess:sess['verified_email']='marlonl@cbljm.co'
-    assert lc.get('/setup').status_code==200
-    assert lc.post('/setup',data={'token':'wrong','admins':'marlon'}).status_code==403
-    assert lc.post('/setup',data={'token':'test-token'}).status_code==400
-    assert lc.post('/setup',data={'token':'test-token','admins':'marlon'}).status_code==302
-    assert lc.post('/setup',data={'token':'test-token','admins':'marlon'}).status_code==409
-
 
 def test_collection_dashboard_and_export(system):
     from io import BytesIO

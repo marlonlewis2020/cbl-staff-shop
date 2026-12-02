@@ -16,12 +16,11 @@ from init_config import initialize_secrets
 ROOT = Path(__file__).resolve().parent
 SECRET_NAMES = {
     'SECRET_KEY', 'TOKEN_ENCRYPTION_KEY', 'BOOTSTRAP_TOKEN',
-    'BAMBOOHR_API_KEY', 'SMTP_PASSWORD', 'MICROSOFT_CLIENT_SECRET',
+    'BAMBOOHR_API_KEY', 'SMTP_PASSWORD', 'MICROSOFT_CLIENT_SECRET', 'MASTER_VERIFICATION_CODE',
 }
 REPORT_NAMES = (
     'APP_MODE', 'DATABASE_PATH', 'PORT', 'SESSION_COOKIE_SECURE',
-    'LIVE_ORDERS_ENABLED', 'BAMBOOHR_COMPANY_DOMAIN', 'BAMBOOHR_API_KEY',
-    'BAMBOOHR_PERMANENT_FIELD', 'BAMBOOHR_PERMANENT_VALUES',
+    'LIVE_ORDERS_ENABLED', 'BAMBOOHR_COMPANY_DOMAIN', 'BAMBOOHR_API_KEY', 'MASTER_EMAIL', 'MASTER_VERIFICATION_CODE',
     'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURITY', 'SMTP_USERNAME', 'SMTP_PASSWORD',
     'SMTP_FROM', 'SHOP_PUBLIC_URL', 'MICROSOFT_TENANT_ID', 'MICROSOFT_CLIENT_ID',
     'MICROSOFT_CLIENT_SECRET', 'MICROSOFT_REDIRECT_URI', 'MICROSOFT_SCOPES',
@@ -34,6 +33,7 @@ TABLE_COLUMNS = {
     'products': {'sku', 'payload', 'deleted'},
     'settings': {'key', 'value'},
     'audit': {'at', 'actor', 'action', 'detail'},
+    'access_blocks': {'subject', 'blocked', 'version'},
     'login_codes': {'id', 'email', 'employee_id', 'digest', 'expires', 'attempts', 'consumed', 'owner'},
     'login_requests': {'email_hash', 'ip_hash', 'at'},
     'notification_jobs': {'id', 'sale_id', 'kind', 'actor', 'created_at', 'updated_at', 'status', 'payload', 'result'},
@@ -127,8 +127,8 @@ def configure(root):
         for name, guidance, secret in [
             ('BAMBOOHR_COMPANY_DOMAIN', 'BambooHR company subdomain, e.g. example (not a URL).', False),
             ('BAMBOOHR_API_KEY', 'BambooHR API key for an account with employee directory access.', True),
-            ('BAMBOOHR_PERMANENT_FIELD', 'Verified employment field alias, e.g. employmentHistoryStatus.', False),
-            ('BAMBOOHR_PERMANENT_VALUES', 'Verified permanent employment values, e.g. Permanent.', False),
+            ('MASTER_EMAIL', 'Active BambooHR work email for the permanent master owner.', False),
+            ('MASTER_VERIFICATION_CODE', 'Long, unique master owner sign-in secret.', True),
             ('SMTP_HOST', 'Outgoing mail server, e.g. smtp.example.com.', False),
             ('SMTP_FROM', 'Approved sender address, e.g. shop@example.com.', False),
         ]:

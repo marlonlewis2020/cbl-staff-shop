@@ -44,6 +44,16 @@ def test_new_sale_notifies_all_admins_once_but_edits_do_not(notices):
     assert not process_next(app)
     with sqlite3.connect(app.config['DB']) as db:assert db.execute('SELECT COUNT(*) FROM notification_jobs').fetchone()[0]==1
 
+def test_sale_admin_notifications_include_owners_and_exclude_blocked_admins(notices):
+    app,c,users,sent=notices
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("INSERT INTO settings VALUES('owners',?)",(json.dumps([users['345']['sub']]),))
+        db.execute('INSERT INTO access_blocks VALUES(?,1,1)',(users['234']['sub'],))
+    _,result=save_sale(c)
+    assert process_next(app)
+    assert {x[0] for x in sent}=={users['123']['email'],users['345']['email']}
+    assert public_job(app,result['notification_job_id'])['excluded']==1
+
 def test_any_admin_can_share_only_with_tenure_eligible_employees(notices):
     app,c,users,sent=notices;data,created=save_sale(c,minimum_tenure_months=3);process_next(app);sent.clear()
     with c.session_transaction() as session:session['user']=dict(users['234']);session['verified_email']=users['234']['email']

@@ -18,7 +18,8 @@ def initialize(app):
 def enqueue(db,sale,kind,actor):
     job_id=str(uuid.uuid4());stamp=now().isoformat();payload={'sale':sale,'shop_url':os.getenv('SHOP_PUBLIC_URL','').strip()}
     if kind=='admins':
-        row=db.execute("SELECT value FROM settings WHERE key='admins'").fetchone();payload['admin_subjects']=json.loads(row[0]) if row else []
+        rows=db.execute("SELECT value FROM settings WHERE key IN ('admins','owners')").fetchall()
+        payload['admin_subjects']=sorted({subject for row in rows for subject in json.loads(row[0])})
     db.execute('INSERT INTO notification_jobs VALUES(?,?,?,?,?,?,?,?,?)',(job_id,sale['id'],kind,actor,stamp,stamp,'queued',json.dumps(payload),json.dumps({'sent':0,'failed':0,'excluded':0,'total':None})))
     db.execute('INSERT INTO audit VALUES(?,?,?,?)',(stamp,actor,'queue_sale_email',json.dumps({'job_id':job_id,'sale_id':sale['id'],'audience':kind})))
     return job_id
@@ -75,10 +76,12 @@ def process_next(app):
                 recipients.append(user)
         else:
             prefix='bamboo:'+os.getenv('BAMBOOHR_COMPANY_DOMAIN','')+':'
-            with sqlite3.connect(app.config['DB']) as db:r=db.execute("SELECT value FROM settings WHERE key='admins'").fetchone()
-            current_admins=set(json.loads(r[0]) if r else [])
+            with sqlite3.connect(app.config['DB']) as db:
+                rows=db.execute("SELECT value FROM settings WHERE key IN ('admins','owners')").fetchall()
+                current_admins={subject for row in rows for subject in json.loads(row[0])}
+                blocked={r[0] for r in db.execute('SELECT subject FROM access_blocks WHERE blocked=1')}
             for subject in payload.get('admin_subjects',[]):
-                if subject not in current_admins:result['excluded']+=1;continue
+                if subject not in current_admins or subject in blocked:result['excluded']+=1;continue
                 try:
                     if not subject.startswith(prefix):raise ValueError('Admin identity cannot be resolved.')
                     user=bamboo.employee(subject[len(prefix):])

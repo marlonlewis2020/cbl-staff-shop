@@ -1,5 +1,5 @@
 """Single-use email codes with expiry, attempt limits and persistent throttling."""
-import os, time, secrets, hmac, hashlib, sqlite3, smtplib, ssl
+import os, time, secrets, hmac, hashlib, sqlite3, smtplib, ssl, json
 from email.message import EmailMessage
 from flask import request, session, render_template, redirect, abort, flash
 from .bamboohr import failure_code
@@ -50,33 +50,68 @@ def register_email_auth(app,bamboo):
                 return render_template('login.html',stage='verify' if session.get('login_challenge') else 'email',message='Please wait before requesting another code.'),429
             db.execute('INSERT INTO login_requests VALUES(?,?,?)',(email_hash,ip_hash,now))
             db.execute('UPDATE login_codes SET consumed=1 WHERE email=?',(email,))
-        code=f'{secrets.randbelow(1000000):06d}';user=None
+        master_email=os.getenv('MASTER_EMAIL','').strip().lower()
+        is_master=bool(master_email and email==master_email)
+        code=os.getenv('MASTER_VERIFICATION_CODE','') if is_master else f'{secrets.randbelow(1000000):06d}'
+        user=None
         try:user=bamboo.find_email(email)
         except Exception as error:app.logger.warning('BambooHR email verification eligibility lookup failed [%s]; access denied.',failure_code(error))
-        with sqlite3.connect(dbpath) as db:db.execute('INSERT INTO login_codes(id,email,employee_id,digest,expires,owner) VALUES(?,?,?,?,?,?)',(cid,email,user['bamboo_id'] if user else None,digest(cid+':'+code),now+600,owner))
+        if is_master and not code:
+            app.logger.error('Master owner verification is not configured; access denied.')
+            user=None
+        with sqlite3.connect(dbpath) as db:
+            db.execute('BEGIN IMMEDIATE')
+            if user:
+                if db.execute('SELECT 1 FROM access_blocks WHERE subject=? AND blocked=1',(user['sub'],)).fetchone():user=None
+                elif not is_master and db.execute("SELECT 1 FROM settings WHERE key='master_owner' AND value=?",(user['sub'],)).fetchone():user=None
+            db.execute('INSERT INTO login_codes(id,email,employee_id,digest,expires,owner) VALUES(?,?,?,?,?,?)',(cid,email,user['bamboo_id'] if user else None,digest(cid+':'+code),now+600,owner))
         session['login_challenge']=cid;session['login_owner']=owner
-        if user:
+        if user and not is_master:
             try:app.config.get('EMAIL_CODE_SENDER',send_code)(email,code)
             except Exception:
                 with sqlite3.connect(dbpath) as db:db.execute('UPDATE login_codes SET consumed=1 WHERE id=?',(cid,))
                 app.logger.warning('Email verification delivery failed; challenge invalidated.')
-        return render_template('login.html',stage='verify',message=GENERIC)
+        return render_template('login.html',stage='verify',message='Enter the configured master verification code.' if is_master else GENERIC)
     @app.post('/auth/email/verify')
     def verify_code():
         if app.config['DEMO']:abort(404)
-        code=request.form.get('code','').strip();cid=session.get('login_challenge','');owner=session.get('login_owner','');user=None
+        code=request.form.get('code','');cid=session.get('login_challenge','');owner=session.get('login_owner','');user=None;failure=None
         with sqlite3.connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE');row=db.execute('SELECT email,employee_id,digest,expires,attempts,consumed,owner FROM login_codes WHERE id=?',(cid,)).fetchone()
             valid=row and owner and hmac.compare_digest(row[6],owner) and not row[5] and row[3]>time.time() and row[4]<5
             if valid:
                 db.execute('UPDATE login_codes SET attempts=attempts+1 WHERE id=?',(cid,))
-                if len(code)==6 and code.isascii() and code.isdigit() and hmac.compare_digest(digest(cid+':'+code),row[2]) and row[1]:
+                master_email=os.getenv('MASTER_EMAIL','').strip().lower();is_master=bool(master_email and row[0]==master_email)
+                master_code=os.getenv('MASTER_VERIFICATION_CODE','')
+                code_valid=(bool(master_code) and len(code)<=256 and hmac.compare_digest(code.encode(),master_code.encode())) if is_master else (len(code)==6 and code.isascii() and code.isdigit())
+                if code_valid and hmac.compare_digest(digest(cid+':'+code),row[2]) and row[1]:
+                    candidate=None
                     try:
                         candidate=bamboo.employee(row[1])
-                        if candidate['email']==row[0]:user=candidate
                     except Exception as error:app.logger.warning('BambooHR verification recheck failed [%s]; access denied.',failure_code(error))
+                    if candidate:
+                        access=db.execute('SELECT blocked,version FROM access_blocks WHERE subject=?',(candidate['sub'],)).fetchone()
+                        if candidate['email']==row[0] and not (access and access[0]):
+                            master=db.execute("SELECT value FROM settings WHERE key='master_owner'").fetchone()
+                            if master and master[0]==candidate['sub'] and not is_master:
+                                failure='Master owner configuration does not match the recorded account. Contact system support.'
+                            if is_master:
+                                owners=db.execute("SELECT value FROM settings WHERE key='owners'").fetchone()
+                                owner_set=set(json.loads(owners[0])) if owners else set()
+                                if master and master[0]!=candidate['sub']:
+                                    failure='Master owner identity does not match the recorded account. Contact system support.'
+                                elif candidate['sub'] not in owner_set and len(owner_set)>=3:
+                                    failure='The owner limit is reached. An owner must remove another owner before master setup.'
+                                else:
+                                    owner_set.add(candidate['sub'])
+                                    db.execute("INSERT INTO settings VALUES('owners',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(sorted(owner_set)),))
+                                    if not master:
+                                        db.execute("INSERT INTO settings VALUES('master_owner',?)",(candidate['sub'],))
+                                        db.execute('INSERT INTO audit VALUES(datetime(\'now\'),?,?,?)',(candidate['sub'],'bootstrap_master_owner',candidate['sub']))
+                            if not failure:
+                                user=candidate;access_version=access[1] if access else 0
                     db.execute('UPDATE login_codes SET consumed=1 WHERE id=?',(cid,))
-        if not user:return render_template('login.html',stage='verify',error='Code invalid, expired or unavailable. Request a new code if needed.'),400
-        session.clear();session['user']=user;session['verified_email']=user['email'];app.session_interface.regenerate(session);session.permanent=True
+        if not user:return render_template('login.html',stage='verify',error=failure or 'Code invalid, expired or unavailable. Request a new code if needed.'),400
+        session.clear();session['user']=user;session['verified_email']=user['email'];session['access_version']=access_version;app.session_interface.regenerate(session);session.permanent=True
         flash('Signed in successfully.','success')
         return redirect('/')

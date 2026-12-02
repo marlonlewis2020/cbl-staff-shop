@@ -95,6 +95,7 @@ def test_live_setup_prompts_for_missing_password_only(tmp_path, monkeypatch, cle
         f"APP_MODE=live\nDATABASE_PATH='{db_path.as_posix()}'\n"
         'SECRET_KEY=\nTOKEN_ENCRYPTION_KEY=\nBOOTSTRAP_TOKEN=\n'
         'BAMBOOHR_COMPANY_DOMAIN=example\nBAMBOOHR_API_KEY=existing-key\n'
+        'MASTER_EMAIL=master@example.com\nMASTER_VERIFICATION_CODE=master-test-secret\n'
         'BAMBOOHR_PERMANENT_FIELD=employmentHistoryStatus\nBAMBOOHR_PERMANENT_VALUES=Permanent\n'
         'SMTP_HOST=smtp.example.com\nSMTP_FROM=shop@example.com\n'
         'SMTP_USERNAME=shop@example.com\nSMTP_PASSWORD=\n'
@@ -124,7 +125,7 @@ def test_incompatible_existing_schema_fails_without_modifying_table(tmp_path):
 def test_report_is_redacted_and_written_only_after_server_starts(tmp_path, monkeypatch, clean_environment):
     (tmp_path / '.env').write_text(
         'APP_MODE=live\nDATABASE_PATH=instance/orders.sqlite\n'
-        'BAMBOOHR_API_KEY=private-key\nSMTP_PASSWORD=private-password\n',
+        'BAMBOOHR_API_KEY=private-key\nSMTP_PASSWORD=private-password\nMASTER_VERIFICATION_CODE=private-master-secret\n',
         encoding='utf-8',
     )
 
@@ -137,9 +138,10 @@ def test_report_is_redacted_and_written_only_after_server_starts(tmp_path, monke
     monkeypatch.setattr(startup_config.subprocess, 'Popen', lambda *args, **kwargs: Process())
     assert startup_config.start_server(tmp_path, 5000) == 0
     text = (tmp_path / 'logs' / 'config-report.json').read_text(encoding='utf-8')
-    assert 'private-key' not in text and 'private-password' not in text
+    assert 'private-key' not in text and 'private-password' not in text and 'private-master-secret' not in text
     report = json.loads(text)
     assert report['BAMBOOHR_API_KEY'] == '[configured; hidden]'
+    assert report['MASTER_VERIFICATION_CODE'] == '[configured; hidden]'
     assert report['DATABASE_PATH'] == 'instance/orders.sqlite'
 
     class FailedProcess:
