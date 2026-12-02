@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block content %}
+{% macro action_button(subject, action, label, style='secondary') %}
+<form action="/admin/access" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="subject" value="{{ subject }}">
+  <input type="hidden" name="action" value="{{ action }}">
+  <button class="{{ style }}">{{ label }}</button>
+</form>
+{% endmacro %}
+<section class="panel">
+  <div class="eyebrow">Shop administration</div>
+  <h1>Employee access</h1>
+  <p>Owners manage administrators and owners. Owners and administrators can block or unblock employees and administrators. Blocked users cannot sign in, and existing sessions are invalidated.</p>
+  <p class="muted">Only active BambooHR employees can be granted access. A maximum of three owners is allowed.</p>
+  <div id="accessfilters" class="access-filters" hidden>
+    <label class="field">Search name or email<input id="accesssearch" type="search" placeholder="Search employees" autocomplete="off"></label>
+    <label class="field">Role<select id="accessrole"><option value="">All roles</option><option value="owner">Owner</option><option value="administrator">Administrator</option><option value="employee">Employee</option></select></label>
+    <label class="field">Status<select id="accessstatus"><option value="">All statuses</option><option value="blocked">Blocked</option><option value="not-blocked">Not blocked</option></select></label>
+    <label class="field">Employee<select id="accessemployee"><option value="">All employees</option>{% for person in people %}<option value="{{ person.sub }}">{{ person.name }} · {{ person.email }}</option>{% endfor %}</select></label>
+    <div class="access-filter-footer"><span id="accesscount" role="status" aria-live="polite"></span><button type="button" class="secondary" id="accessclear">Clear filters</button></div>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>Employee</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="accessrows">{% for person in people %}
+      {% set subject = person.sub %}
+      <tr data-subject="{{ subject }}" data-name="{{ person.name }}" data-email="{{ person.email }}" data-role="{{ 'owner' if subject in owners else 'administrator' if subject in admins else 'employee' }}" data-status="{{ 'blocked' if subject in blocked else 'not-blocked' }}">
+        <td><strong>{{ person.name }}</strong><br><small>{{ person.email }}</small></td>
+        <td>{{ 'Owner' if subject in owners else 'Administrator' if subject in admins else 'Employee' }}</td>
+        <td>{{ 'Blocked' if subject in blocked else 'Not blocked' }}</td>
+        <td>
+          <div class="action-group">
+            {% if is_owner %}
+              {% if subject in owners and subject != actor and subject != master %}{{ action_button(subject, 'remove_owner', 'Remove owner') }}
+              {% elif subject not in owners %}
+                {% if subject in admins %}{{ action_button(subject, 'remove_admin', 'Remove admin') }}
+                {% elif subject not in blocked %}{{ action_button(subject, 'add_admin', 'Add admin') }}{% endif %}
+                {% if subject not in blocked %}{{ action_button(subject, 'add_owner', 'Add owner') }}{% endif %}
+              {% endif %}
+            {% endif %}
+            {% if subject in blocked %}{{ action_button(subject, 'unblock', 'Unblock') }}
+            {% elif subject not in owners and subject != actor and (not master_email or person.email|lower != master_email) %}{{ action_button(subject, 'block', 'Block', 'danger') }}{% endif %}
+          </div>
+        </td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/access.js"></script>{% endblock %}

@@ -1,7 +1,7 @@
 # Draft validation
 
 - 35 automated tests passed using pytest.
-- Tests cover authorization, Marlon-only verified bootstrap, at least one initial admin, setup token and one-time setup, product create/edit/remove, source catalog count, per-sale spending/SKU/quantity restrictions across orders, idempotent order submission, disabled sales, opening/closing boundaries, unavailable units, invalid quantities, stale review protection, employee pickup ownership, signed-collection confirmation, dashboard rendering, Excel export content and CSRF enforcement.
+- Tests cover authorization, master owner sign-in and protection, owner/admin management and blocking, product create/edit/remove, source catalog count, per-sale spending/SKU/quantity restrictions across orders, idempotent order submission, disabled sales, opening/closing boundaries, unavailable units, invalid quantities, stale review protection, employee pickup ownership, signed-collection confirmation, dashboard rendering, Excel export content and CSRF enforcement.
 - All Python application modules compile.
 - All Jinja templates compile. Signed-out and signed-in home pages render with Flask's test client.
 - JavaScript syntax checks passed for the shop, admin and shared scripts.

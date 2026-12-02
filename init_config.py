@@ -21,4 +21,4 @@ if __name__ == '__main__':
     if not p.is_file():
         raise SystemExit('Create .env from .env.example before initializing secrets.')
     initialize_secrets(p)
-    print('Generated missing secrets in .env. Use BOOTSTRAP_TOKEN for first-run setup. Keep it private.')
+    print('Generated missing secrets in .env. Keep them private.')

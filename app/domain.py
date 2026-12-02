@@ -6,17 +6,26 @@ def schedule(total, months, threshold):
     periods = months[:1] if total <= threshold else months
     base, extra = divmod(total, len(periods))
     return [{'month': m, 'amount_cents': base + (i < extra)} for i,m in enumerate(periods)]
+
+def pack_prices(prices):
+    return {('Pack' if unit=='Case' else unit):prices.get('Pack',price) if unit=='Case' else price for unit,price in prices.items()}
+
 def quote(items, catalog):
     if not isinstance(items,list) or not 1 <= len(items) <= 100: raise ValueError('Select between 1 and 100 product lines.')
     result=[]; seen=set()
     for x in items:
         sku=x.get('sku'); uom=x.get('uom'); quantity=x.get('quantity')
+        if uom=='Case':uom='Pack'
         product=catalog.get(sku)
         if not product or uom not in product['prices']: raise ValueError('Invalid product or unit.')
         if type(quantity) is not int or not 1 <= quantity <= 100: raise ValueError('Quantity must be a whole number from 1 to 100.')
         if (sku,uom) in seen: raise ValueError('Duplicate product and unit.')
         seen.add((sku,uom)); price=product['prices'][uom]
-        result.append({'sku':sku,'description':product['name'],'uom':uom,'quantity':quantity,'unit_price_cents':price,'total_cents':price*quantity})
+        description=product['name']
+        for field in ('flavour','size_pack'):
+            value=product.get(field,'')
+            if value and value.casefold() not in description.casefold():description+=' · '+value
+        result.append({'sku':sku,'description':description,'uom':uom,'quantity':quantity,'unit_price_cents':price,'total_cents':price*quantity})
     return result, sum(x['total_cents'] for x in result)
 
 
@@ -69,11 +78,11 @@ SALE_CATEGORIES = ('BREWED', 'CSD', 'NCSD', 'SPIRITS', 'BIB')
 def product_category(product):
     """Treat bag-in-box as its own category, including existing saved catalogues."""
     import re
-    if re.search(r'\bBIB\d*\b|\bBAG[ -]IN[ -]BOX\b', str(product.get('name') or ''), re.I):
+    if not product.get('category_explicit') and re.search(r'\bBIB\d*\b|\bBAG[ -]IN[ -]BOX\b', str(product.get('name') or ''), re.I):
         return 'BIB'
     return str(product.get('category') or '').strip().upper()
 
-def product_selection(data, catalog):
+def product_selection(data, catalog, existing_categories=()):
     """Normalize new sale selectors and preserve legacy material-code selections."""
     skus=data.get('allowed_skus',[])
     if not isinstance(skus,list) or any(not isinstance(sku,str) for sku in skus):
@@ -90,8 +99,9 @@ def product_selection(data, catalog):
     if not isinstance(categories,list) or any(not isinstance(c,str) for c in categories):
         raise ValueError('Choose valid product categories.')
     categories=list(dict.fromkeys(c.strip().upper() for c in categories))
-    if not categories or any(c not in SALE_CATEGORIES for c in categories):
-        raise ValueError('Select at least one of Brewed, CSD, NCSD, Spirits or BIB.')
+    known=set(SALE_CATEGORIES)|{product_category(p) for p in catalog.values()}|set(existing_categories)
+    if not categories or any(not c or c not in known for c in categories):
+        raise ValueError('Select at least one available product category.')
     return dict(product_selection_mode=mode,selected_categories=categories,allowed_skus=[])
 
 def product_in_sale(product, sale):

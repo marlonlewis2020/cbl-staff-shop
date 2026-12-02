@@ -7,7 +7,7 @@ from flask import Flask, session, request, jsonify, render_template, redirect, a
 from flask_wtf.csrf import CSRFProtect
 from flask_session import Session
 from dotenv import load_dotenv
-from .domain import LOCATIONS, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category
+from .domain import LOCATIONS, SALE_CATEGORIES, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category, pack_prices
 ROOT=Path(__file__).resolve().parent.parent
 
 def create_app(test_config=None):
@@ -26,6 +26,7 @@ def create_app(test_config=None):
         db.execute('CREATE TABLE IF NOT EXISTS products (sku TEXT PRIMARY KEY, payload TEXT, deleted INTEGER DEFAULT 0)')
         db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
         db.execute('CREATE TABLE IF NOT EXISTS audit (at TEXT, actor TEXT, action TEXT, detail TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS access_blocks (subject TEXT PRIMARY KEY, blocked INTEGER NOT NULL, version INTEGER NOT NULL)')
         if not db.execute("SELECT 1 FROM settings WHERE key='catalog_seeded'").fetchone():
             for x in json.loads((ROOT/'data/catalog.json').read_text()):db.execute('INSERT INTO products(sku,payload) VALUES(?,?)',(x['sku'],json.dumps(x)))
             db.execute("INSERT INTO settings VALUES('catalog_seeded','true')")
@@ -47,12 +48,30 @@ def create_app(test_config=None):
     def sale_catalog(sale):
         items=current_catalog()
         return {sku:item for sku,item in items.items() if product_in_sale(item,sale)}
+    def validate_sale_limits(db,user,sale,lines,total):
+        previous=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? AND campaign=?',(user['sub'],sale['id']))]
+        previous=[o for o in previous if not o.get('deleted_at') or o.get('deletion_requires_reconciliation')]
+        used=sum(o['total_cents'] for o in previous)
+        if sale['max_spend_cents'] and total+used>sale['max_spend_cents']:raise ValueError('Your spending limit for this sale would be exceeded.')
+        combined=[l for order in previous for l in order['lines']]+lines
+        if sale['max_distinct_products'] and len({l['sku'] for l in combined})>sale['max_distinct_products']:raise ValueError('Distinct-product limit for this sale would be exceeded.')
+        if sale['max_total_quantity'] and sum(l['quantity'] for l in combined)>sale['max_total_quantity']:raise ValueError('Total quantity limit for this sale would be exceeded.')
+        for line in lines:
+            if sale['allowed_skus'] and line['sku'] not in sale['allowed_skus']:raise ValueError('A selected product is not included in this sale.')
+        for sku,limits in sale['product_limits'].items():
+            matching=[l for l in combined if l['sku']==sku]
+            if limits.get('max_quantity') and sum(l['quantity'] for l in matching)>limits['max_quantity']:raise ValueError('Product quantity limit exceeded for '+sku)
+            if limits.get('max_cost_cents') and sum(l['total_cents'] for l in matching)>limits['max_cost_cents']:raise ValueError('Product spending limit exceeded for '+sku)
     def current_catalog():
-        with sqlite3.connect(app.config['DB']) as db:return {r[0]:dict(json.loads(r[1]),category=product_category(json.loads(r[1]))) for r in db.execute('SELECT sku,payload FROM products WHERE deleted=0')}
-    def admins():
         with sqlite3.connect(app.config['DB']) as db:
-            r=db.execute("SELECT value FROM settings WHERE key='admins'").fetchone()
+            products=[json.loads(r[0]) for r in db.execute('SELECT payload FROM products WHERE deleted=0')]
+        return {p['sku']:dict(p,category=product_category(p),prices=pack_prices(p['prices'])) for p in products}
+    def role_list(key):
+        with sqlite3.connect(app.config['DB']) as db:
+            r=db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
             return json.loads(r[0]) if r else []
+    def owners():return role_list('owners')
+    def admins():return list(set(role_list('admins')) | set(owners()))
     @app.context_processor
     def navigation_context():
         user=session.get('user')
@@ -63,6 +82,10 @@ def create_app(test_config=None):
     def employee():
         user=session.get('user')
         if not user:abort(401)
+        with sqlite3.connect(app.config['DB']) as db:
+            access=db.execute('SELECT blocked,version FROM access_blocks WHERE subject=?',(user['sub'],)).fetchone()
+        if access and (access[0] or access[1]!=session.get('access_version',0)):
+            session.clear();abort(403,description='Your session is no longer authorized. Sign in again or contact an administrator.')
         if not demo:
             try:
                 user=bamboo.employee(user.get('bamboo_id',''))
@@ -93,7 +116,9 @@ def create_app(test_config=None):
         # response.headers['Referrer-Policy']='no-referrer'
         return response
     @app.get('/')
-    def home():return render_template('shop.html',demo=demo,user=session.get('user'),locations=LOCATIONS,configured=bool(admins()),is_admin=session.get('user',{}).get('sub') in admins())
+    def home():
+        if session.get('user'):employee()
+        return render_template('shop.html',demo=demo,user=session.get('user'),locations=LOCATIONS,configured=bool(admins()),owner_setup_needed=not owners(),is_admin=session.get('user',{}).get('sub') in admins())
     @app.post('/auth/demo')
     def demo_login():
         if not demo:abort(404)
@@ -126,12 +151,13 @@ def create_app(test_config=None):
             check_tenure(u,sale,now().date())
             lines,total=quote(data.get('items'),sale_catalog(sale))
             terms=payment_terms(sale,data.get('payment_method'),total,u['name'])
+            with sqlite3.connect(app.config['DB']) as db:validate_sale_limits(db,u,sale,lines,total)
             return jsonify(quote_token=signer.dumps(review_digest(lines,sale,terms)),lines=lines,total_cents=total,payment_method=terms['method'],payment_label=terms['label'],authorization=terms['authorization'],schedule=terms['schedule'])
         except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
     @app.post('/api/orders')
     def order():
         u=employee(); data=request.get_json() or {}
-        if not admins():return jsonify(error='Complete first-run administrator setup.'),409
+        if not admins():return jsonify(error='The configured master owner must sign in before ordering.'),409
         try:
             sale=sale_for(data.get('sale_id'))
             check_tenure(u,sale,now().date())
@@ -157,19 +183,9 @@ def create_app(test_config=None):
                 if old:
                     if old[0]!=u['sub']:abort(403)
                     return jsonify(json.loads(old[1]))
-                previous=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? AND campaign=?',(u['sub'],sale['id']))]
-                previous=[o for o in previous if not o.get('deleted_at') or o.get('deletion_requires_reconciliation')]
-                used=sum(o['total_cents'] for o in previous)
-                if sale['max_spend_cents'] and total+used>sale['max_spend_cents']:raise ValueError('Your spending limit for this sale would be exceeded.')
-                combined=[l for order in previous for l in order['lines']]+lines
-                if sale['max_distinct_products'] and len({l['sku'] for l in combined})>sale['max_distinct_products']:raise ValueError('Distinct-product limit for this sale would be exceeded.')
-                if sale['max_total_quantity'] and sum(l['quantity'] for l in combined)>sale['max_total_quantity']:raise ValueError('Total quantity limit for this sale would be exceeded.')
-                for line in lines:
-                    if sale['allowed_skus'] and line['sku'] not in sale['allowed_skus']:raise ValueError('A selected product is not included in this sale.')
-                for sku,limits in sale['product_limits'].items():
-                    matching=[l for l in combined if l['sku']==sku]
-                    if limits.get('max_quantity') and sum(l['quantity'] for l in matching)>limits['max_quantity']:raise ValueError('Product quantity limit exceeded for '+sku)
-                    if limits.get('max_cost_cents') and sum(l['total_cents'] for l in matching)>limits['max_cost_cents']:raise ValueError('Product spending limit exceeded for '+sku)
+                current=db.execute('SELECT payload FROM sales WHERE id=?',(sale['id'],)).fetchone()
+                if not current or json.loads(current[0])!=sale:raise ValueError('Sale or prices changed. Review and authorize again.')
+                validate_sale_limits(db,u,sale,lines,total)
                 db.execute('INSERT INTO orders(id,employee,campaign,total,payload,sync_status) VALUES(?,?,?,?,?,?)',(key,u['sub'],sale['id'],total,json.dumps(payload),'demo' if demo else 'pending'))
             if not demo:
                 from .invoice_email import deliver_invoice
@@ -220,11 +236,6 @@ def create_app(test_config=None):
             db.execute('UPDATE orders SET payload=?,sync_status=? WHERE id=?',(json.dumps(o),'deletion_review' if processed else 'deleted',order_id))
             db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'delete_order',json.dumps(dict(order_id=order_id,reason=reason.strip(),requires_reconciliation=processed))))
         return jsonify(o)
-    def bootstrap_identity():
-        u=employee()
-        if demo or session.get('verified_email')!='marlonl@cbljm.co' or u.get('email','').lower()!='marlonl@cbljm.co' or ' '.join(u.get('name','').split()).casefold()!='marlon lewis':
-            abort(403,description='Only Marlon Lewis (marlonl@cbljm.co), verified by email and matched to BambooHR, may configure the first administrators.')
-        return u
     @app.post('/api/orders/<order_id>/pickup')
     def report_pickup(order_id):
         u=employee()
@@ -311,46 +322,85 @@ def create_app(test_config=None):
             db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(o),order_id))
             db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'admin_updated_order',json.dumps(dict(order_id=order_id,changes=data))))
         return jsonify(o)
-    @app.get('/setup')
-    def setup():
-        bootstrap_identity()
-        if admins():return redirect('/')
+    @app.route('/setup',methods=['GET','POST'])
+    def setup():abort(410,description='Sign in as the configured master owner to initialize access.')
+    @app.get('/admin/access')
+    def access_page():
+        u=admin()
         try:people=roster()
         except Exception:
-            app.logger.warning('Admin setup directory lookup failed; no access changes made.')
-            abort(503,description='Unable to load the employee directory. Check BambooHR access and retry.')
-        return render_template('setup.html',people=people)
-    @app.post('/setup')
-    def setup_submit():
-        u=bootstrap_identity();expected=os.getenv('BOOTSTRAP_TOKEN','')
-        if not expected or not secrets.compare_digest(expected,request.form.get('token','')):abort(403)
-        chosen=request.form.getlist('admins')
-        if not chosen:abort(400,description='Select at least one eligible administrator.')
-        try:
-            candidates={x['sub']:x for x in roster()}
-            if len(chosen)!=len(set(chosen)) or not set(chosen)<=set(candidates):abort(400,description='Select valid employees from the directory.')
-            for subject in chosen:
-                selected=u if subject==u['sub'] else bamboo.employee(candidates[subject]['bamboo_id'])
-                if selected['sub']!=subject or selected.get('active') is not True or selected.get('permanent') is not True:
-                    raise ValueError('Selected administrator is not eligible.')
-        except ValueError:abort(400,description='A selected employee is not eligible for administrator access. Choose active, Full-Time employees.')
-        except Exception as error:
-            from werkzeug.exceptions import HTTPException
-            if isinstance(error,HTTPException):raise
-            app.logger.warning('Selected admin eligibility verification failed; no access changes made.')
-            abort(503,description='Unable to verify a selected administrator. No access changes were saved; retry after checking BambooHR access.')
+            app.logger.warning('Access management directory lookup failed.')
+            abort(503,description='Unable to load the employee directory. No access changes were made.')
+        owner_set=set(owners());admin_set=set(role_list('admins'))
+        with sqlite3.connect(app.config['DB']) as db:
+            blocked={r[0] for r in db.execute('SELECT subject FROM access_blocks WHERE blocked=1')}
+            master=db.execute("SELECT value FROM settings WHERE key='master_owner'").fetchone()
+        candidates={p['sub']:p for p in people}
+        for subject in owner_set|admin_set|blocked:
+            candidates.setdefault(subject,dict(sub=subject,name='Unavailable directory entry',email=subject))
+        return render_template('access.html',people=sorted(candidates.values(),key=lambda p:(p['name'].casefold(),p['sub'])),owners=owner_set,admins=admin_set,blocked=blocked,is_owner=u['sub'] in owner_set,actor=u['sub'],master=master[0] if master else '',master_email=os.getenv('MASTER_EMAIL','').strip().lower())
+    @app.post('/admin/access')
+    def access_change():
+        u=admin();subject=request.form.get('subject','');action=request.form.get('action','')
+        if not subject or action not in ('add_admin','remove_admin','add_owner','remove_owner','block','unblock'):abort(400)
+        if action in ('add_admin','add_owner','block'):
+            try:
+                candidate=next((p for p in roster() if p['sub']==subject),None)
+                if not candidate:abort(400,description='Select an employee from the current directory.')
+                target=candidate if demo else bamboo.employee(candidate['bamboo_id'])
+                if target['sub']!=subject or target.get('active') is not True:raise ValueError('Inactive employee.')
+            except ValueError:abort(400,description='The selected employee is not active in BambooHR.')
+            except Exception as error:
+                from werkzeug.exceptions import HTTPException
+                if isinstance(error,HTTPException):raise
+                app.logger.warning('Access target verification failed; no access changes made.')
+                abort(503,description='Unable to verify the selected employee. No access changes were saved.')
         with sqlite3.connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE')
-            if db.execute("SELECT 1 FROM settings WHERE key='admins'").fetchone():abort(409)
-            db.execute("INSERT INTO settings VALUES('admins',?)",(json.dumps(chosen),))
-            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'bootstrap_admins',json.dumps(chosen)))
-        flash('Administrators configured successfully.','success')
-        return redirect('/')
+            def read_roles(key):
+                row=db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
+                return set(json.loads(row[0])) if row else set()
+            owner_set=read_roles('owners');admin_set=read_roles('admins')
+            master=db.execute("SELECT value FROM settings WHERE key='master_owner'").fetchone()
+            master_subject=master[0] if master else None
+            actor_block=db.execute('SELECT blocked,version FROM access_blocks WHERE subject=?',(u['sub'],)).fetchone()
+            if u['sub'] not in owner_set|admin_set or (actor_block and (actor_block[0] or actor_block[1]!=session.get('access_version',0))):abort(403)
+            if action in ('add_admin','remove_admin','add_owner','remove_owner') and u['sub'] not in owner_set:abort(403)
+            target_block=db.execute('SELECT blocked FROM access_blocks WHERE subject=?',(subject,)).fetchone()
+            is_blocked=bool(target_block and target_block[0])
+            if action=='add_admin':
+                if is_blocked or subject in owner_set:abort(400,description='A blocked employee or owner cannot be assigned as an administrator.')
+                admin_set.add(subject)
+            elif action=='remove_admin':
+                if subject in owner_set or subject not in admin_set:abort(400,description='Select an administrator who is not an owner.')
+                admin_set.remove(subject)
+            elif action=='add_owner':
+                if is_blocked or subject in owner_set:abort(400,description='Select an unblocked employee who is not already an owner.')
+                if not master_subject:abort(409,description='The configured master owner must sign in before adding owners.')
+                if len(owner_set)>=3:abort(400,description='A maximum of three owners is allowed.')
+                owner_set.add(subject);admin_set.discard(subject)
+            elif action=='remove_owner':
+                if subject==master_subject or subject==u['sub'] or subject not in owner_set or len(owner_set)<=1:abort(400,description='The master owner and the last owner cannot be removed.')
+                owner_set.remove(subject);admin_set.discard(subject)
+            elif action=='block':
+                if subject==master_subject or target.get('email','').strip().lower()==os.getenv('MASTER_EMAIL','').strip().lower() or subject==u['sub'] or subject in owner_set or is_blocked:abort(400,description='Owners, yourself and already blocked users cannot be blocked.')
+                db.execute('INSERT INTO access_blocks VALUES(?,1,1) ON CONFLICT(subject) DO UPDATE SET blocked=1,version=version+1',(subject,))
+                if target.get('bamboo_id'):db.execute('UPDATE login_codes SET consumed=1 WHERE employee_id=?',(target['bamboo_id'],))
+            else:
+                if not is_blocked:abort(400,description='Select a blocked employee.')
+                db.execute('UPDATE access_blocks SET blocked=0,version=version+1 WHERE subject=?',(subject,))
+            if action in ('add_admin','remove_admin','add_owner','remove_owner'):
+                for key,values in [('admins',admin_set),('owners',owner_set)]:
+                    db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,json.dumps(sorted(values))))
+            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'access_'+action,subject))
+        flash('Employee access updated.','success');return redirect('/admin/access')
     @app.get('/admin')
     def admin_page():
         admin()
         with sqlite3.connect(app.config['DB']) as db:queue=[dict(id=r[0],status=r[1]) for r in db.execute('SELECT id,sync_status FROM orders ORDER BY rowid DESC')]
-        return render_template('admin.html',products=list(current_catalog().values()),queue=queue,demo=demo,sales=all_sales(),notifications=sale_notifications.jobs(app))
+        products=list(current_catalog().values());sales=all_sales()
+        categories=sorted(set(SALE_CATEGORIES)|{p['category'] for p in products if p['category']}|{category for sale in sales for category in sale.get('selected_categories',[])})
+        return render_template('admin.html',products=products,queue=queue,demo=demo,sales=sales,categories=categories,notifications=sale_notifications.jobs(app))
     @app.post('/admin/sales')
     def save_sale():
         u=admin();data=request.get_json() or {}
@@ -365,7 +415,8 @@ def create_app(test_config=None):
                 if type(data.get(k)) is not int or data[k]<0:raise ValueError('Limits must be nonnegative whole numbers.')
             if not any(data[k] for k in ['max_spend_cents','max_total_quantity','max_distinct_products']):raise ValueError('Set a spending, quantity or distinct-product limit.')
             caps=data.get('product_limits',{});catalog=current_catalog()
-            product_rules=product_selection(data,catalog)
+            existing_categories={category for sale in all_sales() for category in sale.get('selected_categories',[])}
+            product_rules=product_selection(data,catalog,existing_categories)
             allowed=product_rules['allowed_skus']
             if not isinstance(caps,dict):raise ValueError('Product limits must be a JSON object.')
             for sku,limits in caps.items():
@@ -416,28 +467,83 @@ def create_app(test_config=None):
             if running and (running[1] in ['queued','processing'] or (now()-datetime.fromisoformat(running[2])).total_seconds()<300):return jsonify(error='A share is already queued or was recently sent. Check notification status before sharing again.'),429
             job_id=sale_notifications.enqueue(db,sale,'employees',u['sub'])
         return jsonify(job_id=job_id,status='queued'),202
+    def product_payload(data,previous):
+        if not isinstance(data,dict):abort(400,description='Enter valid product details.')
+        sku=data.get('sku','')
+        if not isinstance(sku,str) or not sku or len(sku)>40 or not sku.replace('-','').isalnum():abort(400)
+        name=data.get('name','');prices=data.get('prices',{})
+        if not isinstance(name,str) or not name.strip() or len(name)>200:abort(400)
+        if not isinstance(prices,dict) or not prices or any(k not in ['Case','Bottle','Pack'] or type(v) is not int or v<=0 for k,v in prices.items()):abort(400)
+        prices=pack_prices(prices)
+        image=data.get('image','')
+        local_image=isinstance(image,str) and re.fullmatch(r'/static/products/[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp)',image) and (ROOT/'app'/image.lstrip('/')).is_file()
+        if image and (not isinstance(image,str) or not (image.startswith('https://') or local_image)):abort(400)
+        image_source=data.get('image_source','')
+        if not isinstance(image_source,str) or (image_source and not (image_source.startswith('https://') or re.fullmatch(r'/static/catalogues/[A-Za-z0-9_-]+\.pdf(?:#page=[0-9]+)?',image_source))):abort(400)
+        category=data.get('category','Other')
+        if not isinstance(category,str) or not category.strip() or len(category.strip())>50:abort(400,description='Enter a category of at most 50 characters.')
+        metadata={}
+        for key,limit in [('family',100),('group_name',200),('flavour',100),('size_pack',100)]:
+            if key in data:
+                value=data[key]
+                if not isinstance(value,str) or len(value.strip())>limit:abort(400,description='Enter valid product details.')
+                metadata[key]=value.strip()
+        if 'pack_quantity' in data:
+            quantity=data['pack_quantity']
+            if quantity is not None and (type(quantity) is not int or not 1<=quantity<=100000):abort(400,description='Pack quantity must be a positive whole number.')
+            metadata['pack_quantity']=quantity
+        if 'category_explicit' in data:
+            if type(data['category_explicit']) is not bool:abort(400)
+            metadata['category_explicit']=data['category_explicit']
+        product=dict(previous,sku=sku,name=name.strip(),category=category.strip(),prices=prices,image=image,image_source=str(data.get('image_source',''))[:2000],image_note=str(data.get('image_note',''))[:500])
+        if image!=previous.get('image','') or image_source!=previous.get('image_source',''):
+            product.pop('image_origin',None);product.pop('image_source_page',None)
+        product.update(metadata)
+        product['category']=product_category(product)
+        return product
+
+    def write_product(db,user,product):
+        db.execute('INSERT INTO products(sku,payload,deleted) VALUES(?,?,0) ON CONFLICT(sku) DO UPDATE SET payload=excluded.payload,deleted=0',(product['sku'],json.dumps(product)))
+        db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),user['sub'],'save_product',json.dumps(product)))
+
     @app.post('/admin/products')
     def product_save():
-        u=admin();data=request.get_json() or {};sku=data.get('sku','')
+        u=admin();data=request.get_json() or {}
+        if not isinstance(data,dict):abort(400,description='Enter valid product details.')
+        sku=data.get('sku','')
         if not isinstance(sku,str) or not sku or len(sku)>40 or not sku.replace('-','').isalnum():abort(400)
         if data.get('delete') is True:
             with sqlite3.connect(app.config['DB']) as db:
                 db.execute('UPDATE products SET deleted=1 WHERE sku=?',(sku,))
                 db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'delete_product',sku))
             return jsonify(ok=True)
-        name=data.get('name','');prices=data.get('prices',{})
-        if not isinstance(name,str) or not name.strip() or len(name)>200:abort(400)
-        if not prices or any(k not in ['Case','Bottle'] or type(v) is not int or v<=0 for k,v in prices.items()):abort(400)
-        image=data.get('image','')
-        local_image=isinstance(image,str) and re.fullmatch(r'/static/products/[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp)',image) and (ROOT/'app'/image.lstrip('/')).is_file()
-        if image and (not isinstance(image,str) or not (image.startswith('https://') or local_image)):abort(400)
-        image_source=data.get('image_source','')
-        if not isinstance(image_source,str) or (image_source and not (image_source.startswith('https://') or re.fullmatch(r'/static/catalogues/[A-Za-z0-9_-]+\.pdf(?:#page=[0-9]+)?',image_source))):abort(400)
-        product=dict(sku=sku,name=name.strip(),category=str(data.get('category','Other'))[:50],prices=prices,image=image,image_source=str(data.get('image_source',''))[:2000],image_note=str(data.get('image_note',''))[:500])
-        product['category']=product_category(product)
         with sqlite3.connect(app.config['DB']) as db:
-            db.execute('INSERT INTO products(sku,payload,deleted) VALUES(?,?,0) ON CONFLICT(sku) DO UPDATE SET payload=excluded.payload,deleted=0',(sku,json.dumps(product)))
-            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'save_product',json.dumps(product)))
+            row=db.execute('SELECT payload FROM products WHERE sku=?',(sku,)).fetchone()
+            previous=json.loads(row[0]) if row else {}
+            write_product(db,u,product_payload(data,previous))
+        return jsonify(ok=True)
+
+    @app.post('/admin/products/variants')
+    def product_variants_save():
+        u=admin();data=request.get_json()
+        if not isinstance(data,dict):abort(400,description='Enter valid product variants.')
+        variants=data.get('products');edit_sku=data.get('edit_sku')
+        if not isinstance(variants,list) or not 1<=len(variants)<=50 or any(not isinstance(p,dict) for p in variants):abort(400,description='Enter between 1 and 50 product variants.')
+        if len(variants)>1 and any(not isinstance(p.get('flavour'),str) or not p['flavour'].strip() for p in variants):abort(400,description='Enter a flavour for every variant.')
+        skus=[p.get('sku') for p in variants]
+        if any(not isinstance(s,str) or not s for s in skus) or len(set(skus))!=len(skus):abort(400,description='Each variant needs a different material code.')
+        if edit_sku is not None and (not isinstance(edit_sku,str) or edit_sku!=skus[0]):abort(400,description='The edited product must be the first variant.')
+        with sqlite3.connect(app.config['DB']) as db:
+            db.execute('BEGIN IMMEDIATE')
+            prepared=[]
+            for entry in variants:
+                row=db.execute('SELECT payload,deleted FROM products WHERE sku=?',(entry['sku'],)).fetchone()
+                if entry['sku']==edit_sku:
+                    if not row or row[1]:abort(409,description='The product being edited is no longer available.')
+                elif row:abort(409,description='Material code '+entry['sku']+' already exists. Choose a different code.')
+                previous=json.loads(row[0]) if row else {}
+                prepared.append(product_payload(entry,previous))
+            for product in prepared:write_product(db,u,product)
         return jsonify(ok=True)
     from .integrations import register
     register(app,admin,ROOT)
