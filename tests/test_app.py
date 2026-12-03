@@ -449,7 +449,7 @@ def test_collection_dashboard_and_export(system):
     assert 'awaiting verification' in c.get('/api/orders').json[0]['order_status']
     assert c.post('/admin/orders/'+oid,json={'confirm_pickup':True}).status_code==400
     assert c.post('/admin/orders/'+oid,json={'confirm_pickup':True,'collection_signature_reference':'Signed sheet 1 row 2','pc_officer':'Officer A','sales_order_number':'SO-1'}).status_code==200
-    assert c.get('/admin/dashboard').status_code==200
+    assert c.get('/admin/reports').status_code==200
     r=c.get('/admin/export.xlsx?sale_id=test-sale');assert r.status_code==200
     wb=load_workbook(BytesIO(r.data));assert wb.sheetnames==['Orders','Order Items','Payroll Schedule','Pickup Sign-off']
     assert wb['Orders']['I2'].value==3680
@@ -536,6 +536,49 @@ def test_reports_list_each_order_item_and_quantity(system):
     workbook=load_workbook(BytesIO(c.get('/admin/reports/orders.xlsx').data))
     rows=list(workbook['Order Items'].values)[1:]
     assert [(r[0],r[3],r[5],r[6],r[10]) for r in rows]==[(order['id'],line['sku'],line['quantity'],line['uom'],order['employee']['name']) for line in order['lines']]
+
+def test_unified_reports_filters_actions_and_legacy_redirect(system):
+    from copy import deepcopy
+    from html.parser import HTMLParser
+    from io import BytesIO
+    from urllib.parse import parse_qs, urlsplit
+    from openpyxl import load_workbook
+    app,c=system;seed(app);sale(c)
+    active=buy(c).json
+    deleted=deepcopy(active)
+    deleted.update(id='deleted-order',deleted_at='2026-01-01',order_status='Deleted',deletion_requires_reconciliation=True)
+    deleted['employee'].update(sub='deleted-person',name='Deleted Person',employee_id='DELETED')
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute('INSERT INTO orders(id,employee,campaign,total,payload) VALUES(?,?,?,?,?)',(deleted['id'],'DELETED',deleted['sale_id'],deleted['total_cents'],json.dumps(deleted)))
+    default=c.get('/admin/reports').get_data(as_text=True)
+    assert 'value="all" selected' in default and active['id'] in default and deleted['id'] in default
+    row=next(row for row in default.split('<tr>') if active['id'] in row)
+    assert active['order_date'] in row and 'data-delete-order="' in row and 'data-payroll-order="' in row and 'data-confirm="' in row
+    assert 'Reconciliation' in default or 'Review payment / collection / SharePoint' in default
+    query='sale_id=test-sale&location=Head+Office&view=deleted'
+    redirect=c.get('/admin/dashboard?'+query)
+    assert redirect.status_code==302 and urlsplit(redirect.location).path=='/admin/reports'
+    assert parse_qs(urlsplit(redirect.location).query)==parse_qs(query)
+    page=c.get(redirect.location).get_data(as_text=True)
+    assert deleted['id'] in page and active['id'] not in page
+    assert '1 excluded from this view' in page and 'Participating employees · active orders</small><h2>0</h2>' in page
+    assert page.index('class="filters"')<page.index('class="report-downloads"')<page.index('class="grid dashboard-kpis"')
+    class Links(HTMLParser):
+        def __init__(self):super().__init__();self.hrefs=[]
+        def handle_starttag(self,tag,attrs):
+            if tag=='a':self.hrefs.append(dict(attrs).get('href',''))
+    links=Links();links.feed(page)
+    for path in ['/admin/export.xlsx','/admin/reports/orders.xlsx','/admin/reports/payments.xlsx','/admin/reports/pickup']:
+        href=next(link for link in links.hrefs if urlsplit(link).path==path)
+        assert parse_qs(urlsplit(href).query)==parse_qs(query)
+    pickup=next(link for link in links.hrefs if urlsplit(link).path=='/admin/reports/pickup.xlsx')
+    assert parse_qs(urlsplit(pickup).query)=={'sale_id':['test-sale'],'location':['Head Office']}
+    rows=list(load_workbook(BytesIO(c.get(pickup).data)).active.values)
+    assert len(rows)==2 and rows[1][1]==active['employee']['name']
+    pickup_page=c.get(next(link for link in links.hrefs if urlsplit(link).path=='/admin/reports/pickup')).get_data(as_text=True)
+    pickup_links=Links();pickup_links.feed(pickup_page)
+    back=next(link for link in pickup_links.hrefs if urlsplit(link).path=='/admin/reports' and urlsplit(link).query)
+    assert parse_qs(urlsplit(back).query)==parse_qs(query)
 
 def test_pickup_report_groups_items_and_filters(system):
     from copy import deepcopy
@@ -737,7 +780,7 @@ def test_delete_access_and_admin_other_order(system):
     assert c.post('/api/orders/'+oid+'/delete',json={}).status_code==404
     with sqlite3.connect(app.config['DB']) as db:db.execute("UPDATE settings SET value='[\"OTHER\"]' WHERE key='admins'")
     assert c.post('/api/orders/'+oid+'/delete',json={}).status_code==200
-    assert c.get('/admin/dashboard?view=deleted').status_code==200
+    assert c.get('/admin/reports?view=deleted').status_code==200
 
 def test_processed_deletion_retains_limit_and_cannot_be_updated(system):
     from io import BytesIO
@@ -762,7 +805,7 @@ def test_dashboard_parish_map_and_tooltip_values(system):
         def handle_starttag(self,tag,attrs):
             values=dict(attrs)
             if tag=='g' and 'data-map-detail' in values:self.markers.append(values)
-    parser=Markers();parser.feed(c.get('/admin/dashboard').get_data(as_text=True))
+    parser=Markers();parser.feed(c.get('/admin/reports').get_data(as_text=True))
     assert len(parser.markers)==10
     head=next(marker for marker in parser.markers if marker['data-map-detail'].startswith('Head Office'))
     assert head['data-map-detail']=='Head Office · Employees: 1 · Recorded balance: JMD 3,680.00'
@@ -786,7 +829,7 @@ def test_payroll_payment_recording_corrections_and_deletion(system):
     assert response.json['payment_status']=='Payroll recovery partially recorded'
     assert c.post(url,json=dict(payment,reference='payroll-1')).status_code==409
     assert c.post(url,json=dict(payment,reference='Payroll-2',amount_cents=order['total_cents']-9999)).status_code==400
-    assert b'Payroll-1' in c.get('/admin/dashboard').data
+    assert b'Payroll-1' in c.get('/admin/reports').data
     assert c.post(url,json={'action':'void','payment_id':recorded['id'],'reason':' '}).status_code==400
     corrected=c.post(url,json={'action':'void','payment_id':recorded['id'],'reason':'Wrong amount'})
     assert corrected.status_code==200 and corrected.json['payment_status']=='Awaiting payroll recovery'
@@ -800,7 +843,7 @@ def test_payroll_payment_recording_corrections_and_deletion(system):
     deleted=c.post('/api/orders/'+oid+'/delete',json={})
     assert deleted.json['deletion_requires_reconciliation']
     assert c.post(url,json=dict(payment,reference='Payroll-3')).status_code==409
-    assert b'Voided by DEMO' in c.get('/admin/dashboard?view=deleted').data
+    assert b'Voided by DEMO' in c.get('/admin/reports?view=deleted').data
 
 def test_payroll_payment_admin_only_and_cod_rejected(system):
     app,c=system;seed(app);sale(c,payment_methods=['cod'],enforced_payment_method='cod')

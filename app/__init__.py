@@ -3,7 +3,7 @@ from itsdangerous import URLSafeTimedSerializer, BadSignature
 from pathlib import Path
 from datetime import timedelta, date, datetime
 from functools import wraps
-from flask import Flask, session, request, jsonify, render_template, redirect, abort, send_file, flash
+from flask import Flask, session, request, jsonify, render_template, redirect, abort, send_file, flash, url_for
 from flask_wtf.csrf import CSRFProtect
 from flask_session import Session
 from dotenv import load_dotenv
@@ -283,12 +283,8 @@ def create_app(test_config=None):
         return [o for o in orders if (not selected or o['sale_id']==selected) and (not location or o['location']==location)]
     @app.get('/admin/dashboard')
     def dashboard():
-        admin();orders=report_data()
-        from .dashboard_metrics import dashboard_metrics
-        if request.args:flash('Sales dashboard updated.','success')
-        summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
-        metrics=dashboard_metrics(orders,now().date())
-        return render_template('dashboard.html',orders=orders,summary=summary,metrics=metrics,today=now().date().isoformat(),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','active'))
+        admin()
+        return redirect(url_for('reports',**{key:request.args[key] for key in ('sale_id','location','view') if key in request.args}))
     @app.get('/admin/export.xlsx')
     def download_sales():
         admin()
@@ -298,8 +294,11 @@ def create_app(test_config=None):
     def reports():
         admin()
         from .reporting import sorted_orders
+        from .dashboard_metrics import dashboard_metrics
+        orders=sorted_orders(report_data('all'))
         sales=sorted(all_sales(),key=lambda sale:(sale['opens_at'],sale['name']),reverse=True)
-        return render_template('reports.html',sales=sales,orders=sorted_orders(report_data('all')),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'))
+        summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
+        return render_template('reports.html',sales=sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date()),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'))
     @app.get('/admin/reports/orders.xlsx')
     def download_report_orders():
         admin()
@@ -314,7 +313,7 @@ def create_app(test_config=None):
     def pickup_report():
         admin()
         from .reporting import pickup_groups
-        return render_template('pickup_report.html',groups=pickup_groups(report_data(view='active')),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''))
+        return render_template('pickup_report.html',groups=pickup_groups(report_data(view='active')),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'))
     @app.get('/admin/reports/pickup.xlsx')
     def download_pickup_report():
         admin()

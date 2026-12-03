@@ -355,7 +355,7 @@ def test_order_department_snapshot_and_unavailable_lookup(login_system,monkeypat
     assert second.json['department_lookup_unavailable']
     orders=c.get('/api/orders').json
     assert next(o for o in orders if o['id']==first.json['id'])['employee']['department']=='Finance'
-    page=c.get('/admin/dashboard').get_data(as_text=True)
+    page=c.get('/admin/reports').get_data(as_text=True)
     assert 'Finance' in page and 'Unknown' in page
 
 def test_invoice_message_contains_pdf_attachment(login_system,monkeypatch):

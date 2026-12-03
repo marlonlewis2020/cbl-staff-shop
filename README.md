@@ -16,8 +16,7 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 - Server-calculated checkout, signed review token, recorded deduction authorization, protected order history and idempotent submissions.
 - Basket edits are checked against sale limits and earlier orders before they are accepted; limits are rechecked when submitting an order.
 - Separate employee pickup report and admin collection confirmation linked to a signed pickup sheet reference. Pickup never marks payroll paid.
-- Admin dashboard filtered by sale and distribution centre. Download Excel with Orders, Order Items, Payroll Schedule and a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
-- Admin reports page with sales history and separate order and payment-term/schedule Excel exports, sorted by distribution centre and employee.
+- Unified admin Reports page with dashboard, sales history, shared filters and Excel downloads for orders, payment terms, and pickup, sorted by distribution centre and employee. A separate export includes a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
 - Local transactional SQLite order store, audit records and delegated Microsoft Graph Excel append connector.
 
 ## Start locally
@@ -102,7 +101,7 @@ Graph line exports repeat order subtotal/grand total on every line. Deduplicate 
 
 ## Pickup and reporting
 
-Employees use My orders → I picked up this order. This records a timestamp and sets employee-reported status. An admin uses /admin/dashboard → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same dashboard allows P&C officer, customer service representative and sales order number to be recorded.
+Employees use My orders → I picked up this order. This records a timestamp and sets employee-reported status. An admin uses /admin/reports → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same page allows P&C officer, customer service representative and sales order number to be recorded.
 
 The dashboard counts distinct employees overall and per pickup location, and shows popular items per sale by location or department (including ties). Its Jamaica map shows parish outlines; pickup markers are approximate, spread apart where necessary, and are not addresses. Hover, focus or tap a map marker or monthly chart point for the corresponding table values. Balances and the monthly department chart use active orders only; deleted orders requiring reconciliation are excluded, not assumed settled. Other order totals follow the selected order-status filter.
 
@@ -116,7 +115,7 @@ New live orders attempt to snapshot BambooHR's current `department` field. Give 
 
 Filter by sale/location before Download Excel + pickup sign-off. The workbook contains all matching orders and their line details. Print Pickup Sign-off in landscape A3, with repeated headers. Signature cells remain blank for actual employee signatures. Excel exports are admin-only, and cell text is escaped against spreadsheet formula injection.
 
-The admin Reports page lists all configured sales, including closed or disabled sales with no orders, and shows each employee's ordered items and quantities. Its order list and both exports default to all orders, including deleted orders; sale, location, and order-status filters apply to the downloads. Both exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule.
+The admin Reports page combines the dashboard and sales history, including closed or disabled sales with no orders, and shows each employee's ordered items and quantities alongside order actions. Its shared sale, location and order-status filters apply to the dashboard, order list and downloads; the default is all orders, including deleted orders. Pickup items remain active-only regardless of status. The order and payment exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule. Existing /admin/dashboard links redirect to Reports and retain their filters.
 
 The separate Pickup items report and Excel download show non-deleted orders, including already collected orders. They combine quantities for matching material code, item description and order unit across each employee's orders at a location, sorted by location and employee. Filter by sale and location to prepare a particular pickup; different variants and units remain separate.
 
