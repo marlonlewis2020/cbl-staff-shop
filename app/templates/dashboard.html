@@ -1,1 +1,98 @@
-{% extends 'base.html' %}{% block content %}<div class="row"><h1>Sales dashboard</h1><a class="button secondary" href="/admin">Manage shop</a></div><form class="filters" method="get"><select name="sale_id" aria-label="Sale filter"><option value="">All sales</option>{% for sale in sales %}<option value="{{sale.id}}" {% if selected_sale==sale.id %}selected{% endif %}>{{sale.name}}</option>{% endfor %}</select><select name="location" aria-label="Location filter"><option value="">All locations</option>{% for l in locations %}<option {% if selected_location==l %}selected{% endif %}>{{l}}</option>{% endfor %}</select><select name="view" aria-label="Order status view"><option value="active" {% if selected_view=='active' %}selected{% endif %}>Active orders</option><option value="deleted" {% if selected_view=='deleted' %}selected{% endif %}>Deleted orders</option><option value="all" {% if selected_view=='all' %}selected{% endif %}>All orders</option></select><button>Apply filters</button><a class="button secondary" href="{{url_for('download_sales',sale_id=selected_sale,location=selected_location,view=selected_view)}}">Download Excel + pickup sign-off</a></form><div class="grid" style="margin-bottom:22px"><div class="panel"><small>Orders in this view</small><h2>{{summary.count}}</h2></div><div class="panel"><small>Authorized purchase value · not payroll collected</small><h2>JMD {{'{:,.2f}'.format(summary.total_cents/100)}}</h2></div><div class="panel"><small>Collections confirmed</small><h2>{{summary.confirmed}} / {{summary.count}}</h2><p>{{summary.reported}} employee-reported pickups awaiting verification</p><progress style="width:100%;accent-color:#51b222" max="{{summary.count or 1}}" value="{{summary.confirmed}}"></progress></div></div><div id="error" role="alert"></div><div class="panel scroll"><table><thead><tr><th>Employee / sale</th><th>Order</th><th>Value</th><th>Payment</th><th>Collection</th><th>Actions</th></tr></thead><tbody>{% for o in orders %}<tr><td>{{o.employee.name}}<br>{{o.employee.employee_id}} · {{o.location}}<br>{{o.sale_name}}</td><td>{{o.id}}<br><small>{{o.order_status}}<br>Payroll: {{o.payroll_status}}<br>Excel: {{o.sync_status}}</small></td><td>JMD {{'{:,.2f}'.format(o.total_cents/100)}}</td><td>{{'COD' if o.get('payment_method')=='cod' else 'Salary deduction'}}<br>{{o.get('payment_status',o.payroll_status)}}{% if o.get('payment_method')!='cod' %}<br>{{o.payments|length}} installment(s){% endif %}</td><td>{% if o.get('pickup_confirmed_at') %}{% if o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at') %}<strong class="deleted-note">Disputed: employee reports not collected</strong><br>{% endif %}Confirmed {{o.pickup_confirmed_at}}<br>Reference: {{o.collection_signature_reference}}{% elif o.get('pickup_response_answer')=='no' %}Employee reports not yet collected{% elif o.get('pickup_reported_at') %}Employee reported {{o.pickup_reported_at}}{% else %}Awaiting pickup{% endif %}</td><td><div class="action-group"><a class="button secondary" href="/orders/{{o.id}}/invoice" target="_blank" rel="noopener">Invoice</a><button class="secondary" data-invoice-email="{{o.id}}">Email invoice</button>{% if not o.get('deleted_at') %}<button class="danger" data-delete-order="{{o.id}}">Delete order</button>{% if o.get('payment_method')=='cod' and not o.get('payment_received_at') %}<button data-cod="{{o.id}}">Record COD payment</button>{% endif %}<button class="secondary" data-official="{{o.id}}">Update official fields</button>{% if not o.get('pickup_confirmed_at') or (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) %}<button data-confirm="{{o.id}}" style="margin-top:8px">Confirm signed collection</button>{% endif %}{% else %}<span class="deleted-note">Deleted{% if o.get('deletion_requires_reconciliation') %} · Review payment / collection / SharePoint{% endif %}</span>{% endif %}</div></td></tr>{% else %}<tr><td colspan="6">No orders match these filters.</td></tr>{% endfor %}</tbody></table></div><p class="muted">The export includes Orders, Order Items, Payroll Schedule and a blank employee signature column on the printable Pickup Sign-off sheet. Employee pickup reports do not automatically confirm collection or payroll deduction.</p>{% endblock %}{% block scripts %}<script>document.querySelectorAll('[data-cod]').forEach(b=>b.onclick=async()=>{const reference=prompt('COD payment receipt reference:');if(!reference)return;try{await api('/admin/orders/'+b.dataset.cod,{cod_payment_received:true,payment_reference:reference},{button:b});location.reload()}catch(e){showActionError(e)}});document.querySelectorAll('[data-confirm]').forEach(b=>b.onclick=async()=>{const reference=prompt('Signed pickup sheet reference (e.g. sale, sheet and row):');if(!reference)return;try{await api('/admin/orders/'+b.dataset.confirm,{confirm_pickup:true,collection_signature_reference:reference},{button:b});location.reload()}catch(e){showActionError(e)}});document.querySelectorAll('[data-official]').forEach(b=>b.onclick=async()=>{const pc=prompt('P&C officer:');if(pc===null)return;const csr=prompt('Customer service representative:');if(csr===null)return;const so=prompt('Sales order number:');if(so===null)return;try{await api('/admin/orders/'+b.dataset.official,{pc_officer:pc,customer_service_representative:csr,sales_order_number:so},{button:b});location.reload()}catch(e){showActionError(e)}});</script>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<div class="dashboard">
+  <div class="row"><h1>Sales dashboard</h1><a class="button secondary" href="/admin">Manage shop</a></div>
+  <form class="filters" method="get">
+    <select name="sale_id" aria-label="Sale filter"><option value="">All sales</option>{% for sale in sales %}<option value="{{sale.id}}" {% if selected_sale==sale.id %}selected{% endif %}>{{sale.name}}</option>{% endfor %}</select>
+    <select name="location" aria-label="Location filter"><option value="">All locations</option>{% for l in locations %}<option {% if selected_location==l %}selected{% endif %}>{{l}}</option>{% endfor %}</select>
+    <select name="view" aria-label="Order status view"><option value="active" {% if selected_view=='active' %}selected{% endif %}>Active orders</option><option value="deleted" {% if selected_view=='deleted' %}selected{% endif %}>Deleted orders</option><option value="all" {% if selected_view=='all' %}selected{% endif %}>All orders</option></select>
+    <button>Apply filters</button><a class="button secondary" href="{{url_for('download_sales',sale_id=selected_sale,location=selected_location,view=selected_view)}}">Download Excel + pickup sign-off</a>
+  </form>
+  <div class="grid dashboard-kpis">
+    <div class="panel"><small>Orders in this view</small><h2>{{summary.count}}</h2></div>
+    <div class="panel"><small>Authorized purchase value in this view</small><h2>JMD {{'{:,.2f}'.format(summary.total_cents/100)}}</h2></div>
+    <div class="panel"><small>Collections confirmed</small><h2>{{summary.confirmed}} / {{summary.count}}</h2><p>{{summary.reported}} employee-reported pickups awaiting verification</p><progress style="width:100%;accent-color:#51b222" max="{{summary.count or 1}}" value="{{summary.confirmed}}"></progress></div>
+    <div class="panel"><small>Participating employees · active orders</small><h2>{{metrics.participants}}</h2></div>
+    <div class="panel"><small>Balance based on payments recorded in the shop</small><h2>JMD {{'{:,.2f}'.format(metrics.balance_cents/100)}}</h2></div>
+  </div>
+  <p class="muted">Participation, balances and popular items exclude deleted orders{% if metrics.excluded_deleted %} ({{metrics.excluded_deleted}} excluded from this view){% endif %}; deleted orders may still need reconciliation. Balances subtract recorded payroll deductions and COD receipts only. Payroll schedules are not payments, and unrecorded or historical deductions may make these balances higher than the actual amount owed.</p>
+
+  <section class="panel dashboard-section">
+    <h2>Balance and participation by pickup location</h2>
+    <p>Parish boundaries are shown for geographic context. Pickup markers are approximate, spread apart where necessary, and are not site addresses. Hover, focus or tap a marker for its details. Participation counts distinct employees per location; an employee can appear at more than one location.</p>
+    <div class="dashboard-map-layout">
+      <div class="dashboard-map-wrap">
+        <svg class="dashboard-map" viewBox="0 0 540 230" role="group" aria-label="Jamaica parish map with numbered approximate pickup locations. Values are also in the adjacent table.">
+          <image href="/static/jamaica-parishes.svg?v=20261203" width="540" height="230" aria-hidden="true"/>
+          {% for location in metrics.locations %}
+          {% set detail = location.name ~ ' · Employees: ' ~ location.participants ~ ' · Recorded balance: JMD ' ~ '{:,.2f}'.format(location.balance_cents/100) %}
+          <g class="dashboard-map-marker" tabindex="0" role="button" aria-label="{{detail}}" data-map-detail="{{detail}}">
+            <circle cx="{{location.x}}" cy="{{location.y}}" r="9" fill="#174a39" stroke="white" stroke-width="1"/><text x="{{location.x}}" y="{{location.y+3}}" text-anchor="middle" fill="white" font-size="9" font-weight="bold" pointer-events="none">{{loop.index}}</text>
+          </g>
+          {% endfor %}
+        </svg>
+        <div class="dashboard-tooltip" id="map-tooltip" role="tooltip" hidden></div>
+      </div>
+      <div class="scroll"><table><thead><tr><th>Map</th><th>Pickup location</th><th>Employees</th><th>Recorded balance</th></tr></thead><tbody>
+      {% for location in metrics.locations %}<tr><td>{{loop.index}}</td><td>{{location.name}}</td><td>{{location.participants}}</td><td>JMD {{'{:,.2f}'.format(location.balance_cents/100)}}</td></tr>{% endfor %}
+      </tbody></table></div>
+    </div>
+    <p class="muted dashboard-map-credit">Parish boundaries: <a href="https://www.geoboundaries.org/">geoBoundaries</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and Wambacher, 2011; simplified and projected. <a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>. <a href="https://www.geoboundaries.org/api/current/gbOpen/JAM/ADM1/">Dataset and license details</a>.</p>
+  </section>
+
+  <section class="panel dashboard-section">
+    <h2>Monthly balance by department</h2>
+    <p>Month-end balances, with the current month through today. Departments are captured when new orders are placed; historical or unavailable departments are Unknown. Voided entries are excluded from all months as corrections. Hover, focus or tap a month to see the table values.</p>
+    {% if metrics.monthly %}
+    <div class="dashboard-chart-wrap"><div class="dashboard-chart-scroll"><svg id="department-chart" role="group" aria-label="Stacked area chart of recorded balances by department and month. Exact values are also in the table below."></svg></div><div class="dashboard-tooltip" id="chart-tooltip" role="tooltip" hidden></div></div>
+    <div id="department-legend" class="dashboard-legend"></div>
+    <details><summary>Show monthly balance data</summary><div class="scroll"><table><thead><tr><th>Month</th>{% for department in metrics.departments %}<th>{{department}}</th>{% endfor %}</tr></thead><tbody>{% for month in metrics.monthly %}<tr><td>{{month.month}}</td>{% for balance in month.balances %}<td>JMD {{'{:,.2f}'.format(balance/100)}}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+    {% else %}<p>No active orders match these filters.</p>{% endif %}
+  </section>
+
+  <section class="panel dashboard-section">
+    <h2>Most popular items by sale</h2>
+    <p>Popularity is the number of distinct employees ordering each material and unit. Ties are shown together.</p>
+    <label for="popular-group">Group by</label>
+    <select id="popular-group"><option value="location">Pickup location</option><option value="department">Department</option></select>
+    {% for kind, entries in [('location',metrics.popular_location),('department',metrics.popular_department)] %}
+    <div class="scroll" data-popular="{{kind}}" {% if kind=='department' %}hidden{% endif %}><table><thead><tr><th>Sale</th><th>{{'Pickup location' if kind=='location' else 'Department'}}</th><th>Item</th><th>Unit</th><th>Employees</th></tr></thead><tbody>
+    {% for item in entries %}<tr><td>{{item.sale}}</td><td>{{item.group}}</td><td>{{item.description}} · {{item.sku}}</td><td>{{item.unit}}</td><td>{{item.employees}}</td></tr>{% else %}<tr><td colspan="5">No active orders match these filters.</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% endfor %}
+  </section>
+
+  <h2>Orders</h2><div id="error" role="alert"></div>
+  <div class="panel scroll"><table><thead><tr><th>Employee / sale</th><th>Order</th><th>Value</th><th>Payment</th><th>Collection</th><th>Actions</th></tr></thead><tbody>
+  {% for o in orders %}
+    <tr>
+      <td>{{o.employee.name}}<br>{{o.employee.employee_id}} · {{o.location}}<br>{{o.sale_name}}<br>Department: {{o.employee.get('department') or 'Unknown'}}</td>
+      <td>{{o.id}}<br><small>{{o.order_status}}<br>Payroll: {{o.payroll_status}}<br>Excel: {{o.sync_status}}</small></td>
+      <td>JMD {{'{:,.2f}'.format(o.total_cents/100)}}</td>
+      <td>{{'COD' if o.get('payment_method')=='cod' else 'Salary deduction'}}<br>{{o.get('payment_status',o.payroll_status)}}
+        {% if o.get('payment_method')!='cod' %}
+        <br>{{o.payments|length}} scheduled installment(s)
+        {% if o.get('payroll_payments') %}<details><summary>Recorded payroll deductions</summary><ul class="dashboard-payment-list">{% for p in o.payroll_payments %}<li>{{p.date}} · JMD {{'{:,.2f}'.format(p.amount_cents/100)}} · {{p.reference}}<br><small>Recorded by {{p.recorded_by}} on {{p.recorded_at}}{% if p.get('voided_at') %}<br>Voided by {{p.voided_by}} on {{p.voided_at}}: {{p.void_reason}}{% endif %}</small>{% if not p.get('voided_at') and not o.get('deleted_at') %}<br><button type="button" class="secondary" data-void-payment="{{o.id}}" data-payment-id="{{p.id}}">Void incorrect entry</button>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+        {% if not o.get('deleted_at') %}<details><summary>Record payroll deduction</summary><form class="dashboard-payment-form" data-payroll-order="{{o.id}}">
+          <label>Amount (JMD)<input name="amount" inputmode="decimal" required placeholder="0.00" pattern="[0-9]{1,12}([.][0-9]{1,2})?"></label>
+          <label>Deduction date<input name="date" type="date" min="{{o.order_date[:10]}}" max="{{today}}" required></label>
+          <label>Unique reference<input name="reference" maxlength="200" required></label>
+          <button type="submit">Record deduction</button>
+        </form></details>{% endif %}
+        {% endif %}
+      </td>
+      <td>{% if o.get('pickup_confirmed_at') %}{% if o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at') %}<strong class="deleted-note">Disputed: employee reports not collected</strong><br>{% endif %}Confirmed {{o.pickup_confirmed_at}}<br>Reference: {{o.collection_signature_reference}}{% elif o.get('pickup_response_answer')=='no' %}Employee reports not yet collected{% elif o.get('pickup_reported_at') %}Employee reported {{o.pickup_reported_at}}{% else %}Awaiting pickup{% endif %}</td>
+      <td><div class="action-group">
+        <a class="button secondary" href="/orders/{{o.id}}/invoice" target="_blank" rel="noopener">Invoice</a><button type="button" class="secondary" data-invoice-email="{{o.id}}">Email invoice</button>
+        {% if not o.get('deleted_at') %}<button type="button" class="danger" data-delete-order="{{o.id}}">Delete order</button>{% if o.get('payment_method')=='cod' and not o.get('payment_received_at') %}<button type="button" data-cod="{{o.id}}">Record COD payment</button>{% endif %}<button type="button" class="secondary" data-official="{{o.id}}">Update official fields</button>{% if not o.get('pickup_confirmed_at') or (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) %}<button type="button" data-confirm="{{o.id}}">Confirm signed collection</button>{% endif %}{% else %}<span class="deleted-note">Deleted{% if o.get('deletion_requires_reconciliation') %} · Review payment / collection / SharePoint{% endif %}</span>{% endif %}
+      </div></td>
+    </tr>
+  {% else %}<tr><td colspan="6">No orders match these filters.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted">The export includes Orders, Order Items, Payroll Schedule and a blank employee signature column on the printable Pickup Sign-off sheet. Employee pickup reports do not automatically confirm collection or payroll deduction.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script id="dashboard-chart-data" type="application/json">{{ {'departments':metrics.departments,'monthly':metrics.monthly}|tojson }}</script>
+<script src="/static/dashboard.js?v=parish-map-20261203"></script>
+{% endblock %}

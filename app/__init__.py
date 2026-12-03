@@ -23,6 +23,16 @@ def create_app(test_config=None):
         if request.path=='/admin/products/import':
             from .product_spreadsheet import MAX_FILE_BYTES
             request.max_content_length=MAX_FILE_BYTES+1024*1024
+    @app.before_request
+    def require_protected_session():
+        path=request.path
+        protected=(path=='/admin' or path.startswith(('/admin/','/api/','/orders/')) or path in ('/auth/microsoft/callback','/logout'))
+        if request.endpoint and protected and not session.get('user'):
+            message='Your session has ended. Please sign in again.'
+            if request.is_json or path.startswith('/api/') or request.headers.get('X-Requested-With')=='XMLHttpRequest':
+                return jsonify(error=message,error_code='SESSION_EXPIRED'),401
+            flash(message,'warning')
+            return redirect('/')
     Session(app); CSRFProtect(app)
     with sqlite3.connect(app.config['DB']) as db:
         db.execute('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, total INTEGER, payload TEXT, sync_status TEXT DEFAULT "pending", UNIQUE(employee,campaign,id))')
@@ -173,15 +183,24 @@ def create_app(test_config=None):
             if reviewed!=review_digest(lines,sale,terms):raise ValueError('Sale or prices changed. Review and authorize again.')
             if data.get('authorize') is not True:raise ValueError('Acceptance of the displayed payment terms is required.')
             if data.get('location') not in LOCATIONS:raise ValueError('Select a valid distribution centre.')
+            if data['location'] in sale.get('disabled_locations',[]):raise ValueError('This collection location is unavailable for this sale. Choose another location.')
             key=data.get('request_id')
             if not isinstance(key,str) or len(key)!=36:raise ValueError('Missing submission reference.')
             uuid.UUID(key)
             if not demo:
                 if os.getenv('LIVE_ORDERS_ENABLED')!='true':raise ValueError('Live ordering has not been enabled.')
             if data.get('quoted_total_cents')!=total:raise ValueError('Prices changed. Review the updated total and authorize again.')
+            if not demo:
+                from .bamboohr import BambooHRRequestError, failure_code
+                try:department=bamboo.department(u['bamboo_id'])
+                except BambooHRRequestError as error:
+                    app.logger.warning('Order department lookup failed [%s]; department recorded as unknown.',failure_code(error))
+                    department=None
+                if not department:app.logger.warning('Order department unavailable; department recorded as unknown.')
+                u=dict(u,department=department)
             payments=terms['schedule']
             text=terms['authorization']
-            payload=dict(id=key,invoice_number='CBL-'+key.upper(),employee=u,order_date=now().isoformat(),location=data['location'],sale_id=sale['id'],sale_name=sale['name'],pickup_date=sale['pickup_date'] or 'To be confirmed',lines=lines,subtotal_cents=total,total_cents=total,payments=payments,payment_method=terms['method'],payment_terms=terms,payment_status='Awaiting COD payment' if terms['method']=='cod' else 'Awaiting payroll recovery',eligibility_snapshot=dict(minimum_tenure_months=sale.get('minimum_tenure_months',0),hire_date=u.get('hire_date')),authorization=text,authorization_timestamp=now().isoformat(),employee_signature=u['name'],signature_method='Authenticated checkbox authorization',pc_officer='',customer_service_representative='',sales_order_number='',invoice_email_status='demo_not_sent' if demo else 'pending',order_status='Submitted - awaiting approval',payroll_status='Not applicable - COD' if terms['method']=='cod' else 'Not submitted',demo=demo)
+            payload=dict(id=key,invoice_number='CBL-'+key.upper(),employee=u,department_lookup_unavailable=not demo and not bool(u.get('department')),order_date=now().isoformat(),location=data['location'],sale_id=sale['id'],sale_name=sale['name'],pickup_date=sale['pickup_date'] or 'To be confirmed',lines=lines,subtotal_cents=total,total_cents=total,payments=payments,payment_method=terms['method'],payment_terms=terms,payment_status='Awaiting COD payment' if terms['method']=='cod' else 'Awaiting payroll recovery',eligibility_snapshot=dict(minimum_tenure_months=sale.get('minimum_tenure_months',0),hire_date=u.get('hire_date')),authorization=text,authorization_timestamp=now().isoformat(),employee_signature=u['name'],signature_method='Authenticated checkbox authorization',pc_officer='',customer_service_representative='',sales_order_number='',invoice_email_status='demo_not_sent' if demo else 'pending',order_status='Submitted - awaiting approval',payroll_status='Not applicable - COD' if terms['method']=='cod' else 'Not submitted',demo=demo)
             with sqlite3.connect(app.config['DB']) as db:
                 db.execute('BEGIN IMMEDIATE')
                 old=db.execute('SELECT employee,payload FROM orders WHERE id=?',(key,)).fetchone()
@@ -236,7 +255,7 @@ def create_app(test_config=None):
         with sqlite3.connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload,sync_status FROM orders WHERE id=?',(order_id,)).fetchone();o=json.loads(r[0])
             if o.get('deleted_at'):return jsonify(o)
-            processed=bool(o.get('pickup_reported_at') or o.get('pickup_confirmed_at') or o.get('payment_received_at') or r[1] in ['sending','synced','uncertain'] or o.get('payroll_status','Not submitted') not in ['Not submitted','Not applicable - COD'])
+            processed=bool(o.get('pickup_reported_at') or o.get('pickup_confirmed_at') or o.get('payment_received_at') or any(not p.get('voided_at') for p in o.get('payroll_payments',[])) or r[1] in ['sending','synced','uncertain'] or o.get('payroll_status','Not submitted') not in ['Not submitted','Not applicable - COD'])
             o.update(deleted_at=now().isoformat(),deleted_by=u['sub'],deletion_reason=reason.strip(),order_status_before_deletion=o['order_status'],order_status='Deleted',deletion_requires_reconciliation=processed,sync_status_before_deletion=r[1])
             db.execute('UPDATE orders SET payload=?,sync_status=? WHERE id=?',(json.dumps(o),'deletion_review' if processed else 'deleted',order_id))
             db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'delete_order',json.dumps(dict(order_id=order_id,reason=reason.strip(),requires_reconciliation=processed))))
@@ -265,9 +284,11 @@ def create_app(test_config=None):
     @app.get('/admin/dashboard')
     def dashboard():
         admin();orders=report_data()
+        from .dashboard_metrics import dashboard_metrics
         if request.args:flash('Sales dashboard updated.','success')
         summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
-        return render_template('dashboard.html',orders=orders,summary=summary,sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','active'))
+        metrics=dashboard_metrics(orders,now().date())
+        return render_template('dashboard.html',orders=orders,summary=summary,metrics=metrics,today=now().date().isoformat(),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','active'))
     @app.get('/admin/export.xlsx')
     def download_sales():
         admin()
@@ -327,6 +348,46 @@ def create_app(test_config=None):
             db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(o),order_id))
             db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'admin_updated_order',json.dumps(dict(order_id=order_id,changes=data))))
         return jsonify(o)
+    @app.post('/admin/orders/<order_id>/payroll-payments')
+    def update_payroll_payment(order_id):
+        u=admin();data=request.get_json()
+        if not isinstance(data,dict):return jsonify(error='Enter valid payroll payment details.'),400
+        action=data.get('action')
+        if action not in ('record','void'):return jsonify(error='Choose a valid payroll payment action.'),400
+        with sqlite3.connect(app.config['DB']) as db:
+            db.execute('BEGIN IMMEDIATE');row=db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()
+            if not row:abort(404)
+            order=json.loads(row[0])
+            if order.get('deleted_at'):return jsonify(error='Deleted orders cannot be updated. Reconcile them separately.'),409
+            if order.get('payment_method','credit')!='credit':return jsonify(error='Payroll deductions apply only to salary-deduction orders.'),400
+            payments=order.setdefault('payroll_payments',[])
+            if action=='record':
+                amount=data.get('amount_cents');reference=data.get('reference');payment_date=data.get('date')
+                if type(amount) is not int or amount<=0:return jsonify(error='Enter a positive amount in cents.'),400
+                if not isinstance(reference,str) or not reference.strip() or len(reference.strip())>200:return jsonify(error='Enter a reference of at most 200 characters.'),400
+                try:
+                    if not isinstance(payment_date,str):raise ValueError
+                    paid_on=date.fromisoformat(payment_date)
+                    if paid_on.isoformat()!=payment_date or not date.fromisoformat(order['order_date'][:10])<=paid_on<=now().date():raise ValueError
+                except ValueError:return jsonify(error='Payment date must be from the order date through today.'),400
+                reference=reference.strip()
+                if any(p['reference'].casefold()==reference.casefold() for p in payments):return jsonify(error='That payment reference has already been used for this order, including voided entries.'),409
+                paid=sum(p['amount_cents'] for p in payments if not p.get('voided_at'))
+                if amount>order['total_cents']-paid:return jsonify(error='Payment exceeds the remaining recorded balance.'),400
+                payment=dict(id=str(uuid.uuid4()),amount_cents=amount,date=payment_date,reference=reference,recorded_at=now().isoformat(),recorded_by=u['sub'])
+                payments.append(payment)
+            else:
+                payment=next((p for p in payments if p['id']==data.get('payment_id')),None)
+                reason=data.get('reason')
+                if not payment or payment.get('voided_at'):return jsonify(error='Payment not found or already voided.'),409
+                if not isinstance(reason,str) or not reason.strip() or len(reason.strip())>500:return jsonify(error='Enter a correction reason of at most 500 characters.'),400
+                payment.update(voided_at=now().isoformat(),voided_by=u['sub'],void_reason=reason.strip())
+            if 'payment_status_before_tracking' not in order:order['payment_status_before_tracking']=order.get('payment_status','Awaiting payroll recovery')
+            paid=sum(p['amount_cents'] for p in payments if not p.get('voided_at'))
+            order['payment_status']=('Payroll recovery recorded in full' if paid==order['total_cents'] else 'Payroll recovery partially recorded' if paid else order['payment_status_before_tracking'])
+            db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(order),order_id))
+            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'payroll_payment_'+action,json.dumps(dict(order_id=order_id,payment=payment))))
+        return jsonify(order)
     @app.route('/setup',methods=['GET','POST'])
     def setup():abort(410,description='Sign in as the configured master owner to initialize access.')
     @app.get('/admin/access')
@@ -405,7 +466,7 @@ def create_app(test_config=None):
         with sqlite3.connect(app.config['DB']) as db:queue=[dict(id=r[0],status=r[1]) for r in db.execute('SELECT id,sync_status FROM orders ORDER BY rowid DESC')]
         products=list(current_catalog().values());sales=all_sales()
         categories=sorted(set(SALE_CATEGORIES)|{p['category'] for p in products if p['category']}|{category for sale in sales for category in sale.get('selected_categories',[])})
-        return render_template('admin.html',products=products,queue=queue,demo=demo,sales=sales,categories=categories,notifications=sale_notifications.jobs(app))
+        return render_template('admin.html',products=products,queue=queue,demo=demo,sales=sales,categories=categories,locations=LOCATIONS,notifications=sale_notifications.jobs(app))
     @app.post('/admin/sales')
     def save_sale():
         u=admin();data=request.get_json() or {}
@@ -444,11 +505,16 @@ def create_app(test_config=None):
             else:months=[]
             pickup=data.get('pickup_date','')
             if pickup:date.fromisoformat(pickup)
-            sale=dict(id=sale_id,name=name,enabled=data.get('enabled') is True,opens_at=opening.isoformat(),closes_at=closing.isoformat(),pickup_date=pickup,max_spend_cents=data['max_spend_cents'],max_distinct_products=data['max_distinct_products'],max_total_quantity=data['max_total_quantity'],single_payment_threshold_cents=data['single_payment_threshold_cents'],payroll_months=months,payment_methods=methods,payment_selection=selection,enforced_payment_method=enforced,minimum_tenure_months=tenure,allowed_skus=allowed,product_limits=caps,product_selection_mode=product_rules['product_selection_mode'],selected_categories=product_rules['selected_categories'])
+            disabled_locations=data.get('disabled_locations')
+            if 'disabled_locations' in data:
+                if not isinstance(disabled_locations,list) or any(not isinstance(location,str) or location not in LOCATIONS for location in disabled_locations) or len(disabled_locations)!=len(set(disabled_locations)):raise ValueError('Choose valid collection locations without duplicates.')
             job_id=None
             with sqlite3.connect(app.config['DB']) as db:
                 db.execute('BEGIN IMMEDIATE')
-                created=not bool(db.execute('SELECT 1 FROM sales WHERE id=?',(sale_id,)).fetchone())
+                existing=db.execute('SELECT payload FROM sales WHERE id=?',(sale_id,)).fetchone()
+                created=not bool(existing)
+                if 'disabled_locations' not in data:disabled_locations=json.loads(existing[0]).get('disabled_locations',[]) if existing else []
+                sale=dict(id=sale_id,name=name,enabled=data.get('enabled') is True,opens_at=opening.isoformat(),closes_at=closing.isoformat(),pickup_date=pickup,max_spend_cents=data['max_spend_cents'],max_distinct_products=data['max_distinct_products'],max_total_quantity=data['max_total_quantity'],single_payment_threshold_cents=data['single_payment_threshold_cents'],payroll_months=months,payment_methods=methods,payment_selection=selection,enforced_payment_method=enforced,minimum_tenure_months=tenure,allowed_skus=allowed,product_limits=caps,product_selection_mode=product_rules['product_selection_mode'],selected_categories=product_rules['selected_categories'],disabled_locations=disabled_locations)
                 db.execute('INSERT INTO sales VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(sale_id,json.dumps(sale)))
                 db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'save_sale',json.dumps(sale)))
                 if created and not demo:job_id=sale_notifications.enqueue(db,sale,'admins',u['sub'])

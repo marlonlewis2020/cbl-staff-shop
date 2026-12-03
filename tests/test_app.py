@@ -67,6 +67,28 @@ def test_navigation_signout_uses_csrf(system):
     assert c.post('/logout',data={'csrf_token':token}).status_code==302
     assert c.get('/api/orders').status_code==401
 
+def test_expired_session_redirects_pages_and_preserves_api_errors(system):
+    import re
+    app,c=system;seed(app);app.config['WTF_CSRF_ENABLED']=True
+    page=c.get('/admin')
+    token=re.search(rb'<meta name="csrf-token" content="([^"]+)"',page.data).group(1).decode()
+    with c.session_transaction() as sess:sess.clear()
+    for path in ['/admin','/admin/reports','/admin/export.xlsx','/orders/123/invoice','/auth/microsoft/callback']:
+        response=c.get(path)
+        assert response.status_code==302 and response.location=='/'
+    response=c.post('/admin/access',data={'csrf_token':token,'subject':'DEMO','action':'block'})
+    assert response.status_code==302 and response.location=='/'
+    home=c.get('/').get_data(as_text=True)
+    assert 'Your session has ended. Please sign in again.' in home
+    for response in [
+        c.get('/api/sales'),
+        c.post('/api/orders',json={},headers={'X-CSRFToken':token}),
+        c.get('/admin/export.xlsx',headers={'X-Requested-With':'XMLHttpRequest'}),
+        c.post('/admin/products/import',data={'csrf_token':token},headers={'X-Requested-With':'XMLHttpRequest'}),
+    ]:
+        assert response.status_code==401 and response.json['error_code']=='SESSION_EXPIRED'
+    assert c.get('/login').status_code==200
+
 def test_admin_crud(system):
     app,c=system;seed(app)
     data=dict(sku='TESTSKU',name='Test product',category='Test',prices={'Bottle':12345})
@@ -316,6 +338,54 @@ def test_closed_sale_and_money_limits(system):
     assert buy(c,quantity=2).status_code==400
     sale(c,allowed_skus=['BA003414']);assert buy(c).status_code==400
 
+def test_sale_collection_locations_validate_and_preserve_existing_orders(system):
+    app,c=system;seed(app);base=sale(c)
+    original=buy(c).json
+    settings=dict(base,disabled_locations=['Head Office','Garmex'])
+    saved=c.post('/admin/sales',json=settings)
+    assert saved.status_code==200 and saved.json['disabled_locations']==['Head Office','Garmex']
+    assert c.get('/api/sales').json[0]['disabled_locations']==['Head Office','Garmex']
+    assert c.get('/api/orders').json[0]['location']==original['location']=='Head Office'
+    assert b'name="disabled_locations" value="Head Office"' in c.get('/admin').data
+    for invalid in [None,'Head Office',['Invalid'],['Garmex','Garmex'],[{}]]:
+        assert c.post('/admin/sales',json=dict(base,disabled_locations=invalid)).status_code==400
+    assert c.post('/admin/sales',json=base).json['disabled_locations']==['Head Office','Garmex']
+    assert c.post('/admin/sales',json=dict(base,disabled_locations=[])).json['disabled_locations']==[]
+
+def test_sale_location_enforced_at_submission_and_after_sale_changes(system):
+    app,c=system;seed(app);base=sale(c)
+    items=[dict(sku='AA583001',uom='Case',quantity=1)]
+    quote=c.post('/api/quote',json=dict(sale_id='test-sale',items=items)).json
+    body=dict(request_id='22345678-1234-1234-1234-123456789012',sale_id='test-sale',items=items,location='Head Office',authorize=True,quote_token=quote['quote_token'],quoted_total_cents=quote['total_cents'])
+    sale(c,disabled_locations=['Head Office'])
+    assert c.post('/api/orders',json=body).status_code==400
+    quote=c.post('/api/quote',json=dict(sale_id='test-sale',items=items)).json
+    body.update(quote_token=quote['quote_token'],quoted_total_cents=quote['total_cents'])
+    rejected=c.post('/api/orders',json=body)
+    assert rejected.status_code==400 and 'unavailable' in rejected.json['error']
+    body['location']='Garmex'
+    accepted=c.post('/api/orders',json=body)
+    assert accepted.status_code==201 and accepted.json['location']=='Garmex'
+    from app.domain import LOCATIONS
+    sale(c,disabled_locations=LOCATIONS)
+    quote=c.post('/api/quote',json=dict(sale_id='test-sale',items=items)).json
+    body.update(request_id='32345678-1234-1234-1234-123456789012',quote_token=quote['quote_token'],quoted_total_cents=quote['total_cents'])
+    assert c.post('/api/orders',json=body).status_code==400
+    assert len(c.get('/api/orders').json)==1
+
+def test_sale_location_changes_are_independent_and_legacy_sales_allow_all(system):
+    app,c=system;seed(app);sale(c,disabled_locations=['Head Office'])
+    sale(c,id='second-sale',disabled_locations=['Garmex'])
+    with sqlite3.connect(app.config['DB']) as db:
+        row=db.execute('SELECT payload FROM sales WHERE id=?',('second-sale',)).fetchone()
+        legacy=json.loads(row[0]);legacy.pop('disabled_locations')
+        db.execute('UPDATE sales SET payload=? WHERE id=?',(json.dumps(legacy),'second-sale'))
+    assert buy(c).status_code==400
+    items=[dict(sku='AA583001',uom='Case',quantity=1)]
+    quote=c.post('/api/quote',json=dict(sale_id='second-sale',items=items)).json
+    body=dict(request_id='42345678-1234-1234-1234-123456789012',sale_id='second-sale',items=items,location='Head Office',authorize=True,quote_token=quote['quote_token'],quoted_total_cents=quote['total_cents'])
+    assert c.post('/api/orders',json=body).status_code==201
+
 def test_distinct_products_across_orders(system):
     app,c=system;seed(app);sale(c,max_distinct_products=1)
     assert buy(c).status_code==201
@@ -446,7 +516,7 @@ def test_reports_history_and_exports(system):
     with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
     for path in ['/admin/reports','/admin/reports/orders.xlsx','/admin/reports/payments.xlsx']:assert c.get(path).status_code==403
     c.post('/logout')
-    for path in ['/admin/reports','/admin/reports/orders.xlsx','/admin/reports/payments.xlsx']:assert c.get(path).status_code==401
+    for path in ['/admin/reports','/admin/reports/orders.xlsx','/admin/reports/payments.xlsx']:assert c.get(path).status_code==302
 
 def test_reports_list_each_order_item_and_quantity(system):
     from html import escape
@@ -511,7 +581,7 @@ def test_pickup_report_groups_items_and_filters(system):
     with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
     for path in ['/admin/reports/pickup','/admin/reports/pickup.xlsx']:assert c.get(path).status_code==403
     c.post('/logout')
-    for path in ['/admin/reports/pickup','/admin/reports/pickup.xlsx']:assert c.get(path).status_code==401
+    for path in ['/admin/reports/pickup','/admin/reports/pickup.xlsx']:assert c.get(path).status_code==302
 
 def test_stale_quote(system):
     app,c=system;seed(app);sale(c)
@@ -682,6 +752,74 @@ def test_processed_deletion_retains_limit_and_cannot_be_updated(system):
     assert wb['Orders'].max_row==2 and wb['Orders']['J2'].value=='Deleted'
     assert wb['Pickup Sign-off'].max_row==1 and wb['Payroll Schedule'].max_row==1
     assert b'DELETED' in c.get('/orders/'+oid+'/invoice').data
+
+def test_dashboard_parish_map_and_tooltip_values(system):
+    from html.parser import HTMLParser
+    from xml.etree import ElementTree
+    app,c=system;seed(app);sale(c);buy(c)
+    class Markers(HTMLParser):
+        def __init__(self):super().__init__();self.markers=[]
+        def handle_starttag(self,tag,attrs):
+            values=dict(attrs)
+            if tag=='g' and 'data-map-detail' in values:self.markers.append(values)
+    parser=Markers();parser.feed(c.get('/admin/dashboard').get_data(as_text=True))
+    assert len(parser.markers)==10
+    head=next(marker for marker in parser.markers if marker['data-map-detail'].startswith('Head Office'))
+    assert head['data-map-detail']=='Head Office · Employees: 1 · Recorded balance: JMD 3,680.00'
+    assert head['aria-label']==head['data-map-detail'] and head['tabindex']=='0'
+    response=c.get('/static/jamaica-parishes.svg')
+    assert response.status_code==200
+    root=ElementTree.fromstring(response.data)
+    paths=root.findall('.//{http://www.w3.org/2000/svg}path')
+    assert {path.get('id') for path in paths}=={f'JM-{i:02}' for i in range(1,15)}
+    assert all(path.get('d') for path in paths)
+
+def test_payroll_payment_recording_corrections_and_deletion(system):
+    app,c=system;seed(app);sale(c);order=buy(c).json;oid=order['id']
+    url='/admin/orders/'+oid+'/payroll-payments'
+    payment=dict(action='record',amount_cents=10000,date=order['order_date'][:10],reference='Payroll-1')
+    for changes in [dict(amount_cents=True),dict(amount_cents=0),dict(amount_cents=order['total_cents']+1),
+                    dict(date='2999-01-01'),dict(date='bad'),dict(reference='  ')]:
+        assert c.post(url,json=dict(payment,**changes)).status_code==400
+    response=c.post(url,json=payment);assert response.status_code==200
+    recorded=response.json['payroll_payments'][0]
+    assert response.json['payment_status']=='Payroll recovery partially recorded'
+    assert c.post(url,json=dict(payment,reference='payroll-1')).status_code==409
+    assert c.post(url,json=dict(payment,reference='Payroll-2',amount_cents=order['total_cents']-9999)).status_code==400
+    assert b'Payroll-1' in c.get('/admin/dashboard').data
+    assert c.post(url,json={'action':'void','payment_id':recorded['id'],'reason':' '}).status_code==400
+    corrected=c.post(url,json={'action':'void','payment_id':recorded['id'],'reason':'Wrong amount'})
+    assert corrected.status_code==200 and corrected.json['payment_status']=='Awaiting payroll recovery'
+    assert corrected.json['payroll_payments'][0]['void_reason']=='Wrong amount'
+    assert c.post(url,json=payment).status_code==409
+    assert c.post(url,json={'action':'void','payment_id':recorded['id'],'reason':'Again'}).status_code==409
+    full=c.post(url,json=dict(payment,reference='Payroll-2',amount_cents=order['total_cents']))
+    assert full.status_code==200 and full.json['payment_status']=='Payroll recovery recorded in full'
+    with sqlite3.connect(app.config['DB']) as db:
+        assert db.execute("SELECT COUNT(*) FROM audit WHERE action IN ('payroll_payment_record','payroll_payment_void')").fetchone()[0]==3
+    deleted=c.post('/api/orders/'+oid+'/delete',json={})
+    assert deleted.json['deletion_requires_reconciliation']
+    assert c.post(url,json=dict(payment,reference='Payroll-3')).status_code==409
+    assert b'Voided by DEMO' in c.get('/admin/dashboard?view=deleted').data
+
+def test_payroll_payment_admin_only_and_cod_rejected(system):
+    app,c=system;seed(app);sale(c,payment_methods=['cod'],enforced_payment_method='cod')
+    order=buy(c,method='cod').json
+    url='/admin/orders/'+order['id']+'/payroll-payments'
+    body=dict(action='record',amount_cents=1,date=order['order_date'][:10],reference='x')
+    assert c.post(url,json=body).status_code==400
+    with sqlite3.connect(app.config['DB']) as db:db.execute("UPDATE settings SET value='[]' WHERE key='admins'")
+    assert c.post(url,json=body).status_code==403
+
+def test_concurrent_payroll_entries_cannot_overpay(system):
+    from concurrent.futures import ThreadPoolExecutor
+    app,c=system;seed(app);sale(c);order=buy(c).json
+    url='/admin/orders/'+order['id']+'/payroll-payments'
+    def submit(reference):
+        client=app.test_client();client.post('/auth/demo')
+        return client.post(url,json=dict(action='record',amount_cents=order['total_cents'],date=order['order_date'][:10],reference=reference)).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit,['one','two']))==[200,400]
 
 def test_invoice_ownership_and_order_terms(system):
     app,c=system;seed(app);sale(c);r=buy(c);oid=r.json['id']

@@ -36,6 +36,11 @@ class BambooHR:
         try:return r.json()
         except ValueError:raise BambooHRRequestError('BAMBOOHR_INVALID_JSON') from None
     def directory(self):return self.get('/employees/directory').get('employees',[])
+    def department(self,employee_id):
+        record=self.get('/employees/'+quote(str(employee_id),safe=''),fields='department',onlyCurrent='true')
+        if not isinstance(record,dict):raise BambooHRRequestError('BAMBOOHR_INVALID_RESPONSE')
+        value=record.get('department')
+        return value.strip() if isinstance(value,str) and value.strip() else None
     def employee(self,employee_id):
         fields=['firstName','lastName','workEmail','employeeNumber','status','hireDate','location']
         record=self.get('/employees/'+quote(str(employee_id),safe=''),fields=','.join(fields),onlyCurrent='true')

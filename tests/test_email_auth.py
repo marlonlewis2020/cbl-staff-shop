@@ -13,7 +13,7 @@ def login_system(tmp_path,monkeypatch):
     def find(email):
         if email!=user['email']:raise ValueError('not eligible')
         return dict(user)
-    b.find_email=find;b.employee=lambda id:dict(user);b.eligible_users=lambda:[dict(user)];b.admin_candidates=lambda:[dict(user)]
+    b.find_email=find;b.employee=lambda id:dict(user);b.department=lambda id:None;b.eligible_users=lambda:[dict(user)];b.admin_candidates=lambda:[dict(user)]
     return app,app.test_client(),delivered,user
 
 def request_code(c):return c.post('/auth/email/request',data={'email':'marlonl@cbljm.co'})
@@ -93,6 +93,18 @@ def test_bamboo_api_key_and_current_fields(monkeypatch):
     assert calls[0][1]['auth']==('test-key','x')
     assert calls[0][1]['params']['onlyCurrent']=='true'
     assert 'hireDate' in calls[0][1]['params']['fields']
+
+def test_bamboo_department_current_field(monkeypatch):
+    from app.bamboohr import BambooHR, BambooHRRequestError
+    b=BambooHR();calls=[]
+    def get(path,**params):
+        calls.append((path,params))
+        return {'department':' Finance '}
+    monkeypatch.setattr(b,'get',get)
+    assert b.department('123')=='Finance'
+    assert calls==[('/employees/123',{'fields':'department','onlyCurrent':'true'})]
+    monkeypatch.setattr(b,'get',lambda *args,**kwargs:[])
+    with pytest.raises(BambooHRRequestError):b.department('123')
 
 def test_missing_eligibility_fields_fail_closed(monkeypatch):
     from app.bamboohr import BambooHR
@@ -321,6 +333,30 @@ def test_invoice_delivery_failure_preserves_order(login_system,monkeypatch):
     a.config['INVOICE_EMAIL_SENDER']=fail
     r=c.post('/api/orders',json=body);assert r.status_code==201 and r.json['invoice_email_status']=='failed'
     assert len(c.get('/api/orders').json)==1
+
+def test_order_department_snapshot_and_unavailable_lookup(login_system,monkeypatch):
+    import json
+    from app.bamboohr import BambooHRRequestError
+    import app.invoice_email as invoice_email
+    a,c,sent,u=login_system;request_code(c);c.post('/auth/email/verify',data={'code':sent[0][1]})
+    body=invoice_order_setup(a,c,u,monkeypatch)
+    def deliver(app,order_id,automatic):
+        with sqlite3.connect(app.config['DB']) as db:return json.loads(db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()[0])
+    monkeypatch.setattr(invoice_email,'deliver_invoice',deliver)
+    b=a.extensions['bamboohr'];b.department=lambda employee_id:'Finance'
+    first=c.post('/api/orders',json=body)
+    assert first.status_code==201 and first.json['employee']['department']=='Finance'
+    assert not first.json['department_lookup_unavailable']
+    def unavailable(employee_id):raise BambooHRRequestError('BAMBOOHR_HTTP_403')
+    b.department=unavailable
+    body['request_id']='52345678-1234-1234-1234-123456789012'
+    second=c.post('/api/orders',json=body)
+    assert second.status_code==201 and second.json['employee']['department'] is None
+    assert second.json['department_lookup_unavailable']
+    orders=c.get('/api/orders').json
+    assert next(o for o in orders if o['id']==first.json['id'])['employee']['department']=='Finance'
+    page=c.get('/admin/dashboard').get_data(as_text=True)
+    assert 'Finance' in page and 'Unknown' in page
 
 def test_invoice_message_contains_pdf_attachment(login_system,monkeypatch):
     a,c,sent,u=login_system;request_code(c);c.post('/auth/email/verify',data={'code':sent[0][1]})
