@@ -78,12 +78,13 @@ def test_disabled_sales_cannot_be_shared_and_failures_are_partial(notices):
     job=public_job(app,result['notification_job_id']);assert job['status']=='partial' and job['sent']==1 and job['failed']==1
     assert not process_next(app)
 
-@pytest.mark.parametrize(('error','code'),[
-    (pymysql.err.OperationalError(1045,'private connection detail'),'DATABASE_MYSQL_1045'),
-    (pymysql.err.OperationalError(2003,'private connection detail: CERTIFICATE_VERIFY_FAILED'),'DATABASE_MYSQL_2003_TLS'),
-    (RuntimeError('private connection detail'),'UNEXPECTED_WORKER_ERROR'),
+@pytest.mark.parametrize(('error','code','retry_delay'),[
+    (pymysql.err.OperationalError(1045,'private connection detail'),'DATABASE_MYSQL_1045',3),
+    (pymysql.err.OperationalError(2003,'private connection detail: CERTIFICATE_VERIFY_FAILED'),'DATABASE_MYSQL_2003_TLS',3),
+    (pymysql.err.OperationalError(1226,'private connection detail'),'DATABASE_MYSQL_1226',300),
+    (RuntimeError('private connection detail'),'UNEXPECTED_WORKER_ERROR',3),
 ])
-def test_worker_logs_safe_error_and_retries(notices,monkeypatch,caplog,error,code):
+def test_worker_logs_safe_error_and_retries(notices,monkeypatch,caplog,error,code,retry_delay):
     import app.sale_notifications as module
     app,_,_,_=notices;app.config['TESTING']=False
     monkeypatch.setenv('NOTIFICATION_WORKER_ENABLED','true')
@@ -101,7 +102,7 @@ def test_worker_logs_safe_error_and_retries(notices,monkeypatch,caplog,error,cod
         module.start_worker(app)
     assert code in caplog.text
     assert 'private connection detail' not in caplog.text
-    assert delays==[3]
+    assert delays==[retry_delay]
     assert app.extensions['database_activity'].active==0
 
 def pickup_setup(notices,monkeypatch,orders=1):

@@ -7,6 +7,7 @@ import sys
 import threading
 import uuid
 from io import BytesIO
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pymysql
@@ -152,6 +153,139 @@ def test_mysql_index_comparisons_preserve_case_and_spaces(mysql_system):
             db.execute('INSERT INTO sales VALUES(?,?)', (value, value))
         for value in ('case', 'Case', 'case '):
             assert db.execute('SELECT payload FROM sales WHERE id=?', (value,)).fetchone()[0] == value
+
+
+def test_mysql_pool_reuses_connections_and_clears_transactions_and_locks(mysql_system):
+    _, _, url = mysql_system
+    db = connect(url)
+    identity = db.execute('SELECT CONNECTION_ID()').fetchone()[0]
+    lock_name = db.lock_name
+    db.execute("INSERT INTO sales VALUES('rolled-back','{}')")
+    db.close()
+    with connect(url) as reused:
+        assert reused.execute('SELECT CONNECTION_ID()').fetchone()[0] == identity
+        assert reused.execute("SELECT id FROM sales WHERE id='rolled-back'").fetchone() is None
+        assert reused.execute('SELECT IS_FREE_LOCK(?)', (lock_name,)).fetchone()[0] == 1
+        with connect(url) as concurrent:
+            assert concurrent.execute('SELECT CONNECTION_ID()').fetchone()[0] != identity
+    with pytest.raises(ValueError):
+        with connect(url) as db:
+            db.execute("INSERT INTO sales VALUES('failed','{}')")
+            raise ValueError('rollback')
+    with connect(url) as db:
+        assert db.execute("SELECT id FROM sales WHERE id='failed'").fetchone() is None
+
+
+def test_mysql_pool_reconnects_after_server_closes_idle_connection(mysql_system):
+    _, _, url = mysql_system
+    db = connect(url)
+    previous = db.execute('SELECT CONNECTION_ID()').fetchone()[0]
+    db.close()
+    parsed = urlsplit(url)
+    with pymysql.connect(host=parsed.hostname, port=parsed.port, user=parsed.username,
+                         password=parsed.password, autocommit=True) as server:
+        with server.cursor() as cursor:
+            cursor.execute('KILL CONNECTION %s', (previous,))
+    with connect(url) as replacement:
+        assert replacement.execute('SELECT CONNECTION_ID()').fetchone()[0] != previous
+
+
+def test_mysql_closed_wrapper_cannot_use_a_released_connection(mysql_system):
+    _, _, url = mysql_system
+    old = connect(url)
+    old.close()
+    with connect(url) as current:
+        with pytest.raises(pymysql.InterfaceError, match='closed'):
+            old.execute("INSERT INTO sales VALUES('unexpected','{}')")
+        assert current.execute("SELECT id FROM sales WHERE id='unexpected'").fetchone() is None
+
+
+def test_mysql_pool_discards_connection_when_lock_release_fails(mysql_system):
+    _, _, url = mysql_system
+    db = connect(url)
+    identity = db.execute('SELECT CONNECTION_ID()').fetchone()[0]
+    db.begin_write()
+    assert db.execute('SELECT RELEASE_LOCK(?)', (db.lock_name,)).fetchone()[0] == 1
+    with pytest.raises(RuntimeError, match='Could not release'):
+        db.close()
+    assert not db.raw.open
+    with connect(url) as replacement:
+        assert replacement.execute('SELECT CONNECTION_ID()').fetchone()[0] != identity
+
+
+def test_mysql_pool_limits_concurrent_leases(monkeypatch):
+    import app.database as database
+    created=[]
+    class Raw:
+        open=True
+        def ping(self,reconnect=False):pass
+        def close(self):self.open=False
+    def make_raw(_):
+        raw=Raw();created.append(raw);return raw
+    monkeypatch.setattr(database,'mysql_connection',make_raw)
+    monkeypatch.setattr(database,'MYSQL_POOL_WAIT_SECONDS',0)
+    pool=database.MySQLPool('mysql://test@localhost/shop')
+    leases=[pool.acquire() for _ in range(database.MYSQL_POOL_SIZE)]
+    with pytest.raises(RuntimeError, match='pool is exhausted'):
+        pool.acquire()
+    pool.release(leases.pop())
+    leases.append(pool.acquire())
+    assert len(created)==database.MYSQL_POOL_SIZE
+    for raw in leases:pool.release(raw)
+
+
+def test_mysql_discards_connection_when_lock_acquisition_fails(monkeypatch):
+    import app.database as database
+    created=[]
+    class Cursor:
+        def __enter__(self):return self
+        def __exit__(self,*_):return None
+        def execute(self,query,parameters=None):
+            if 'GET_LOCK' in query:raise pymysql.OperationalError(2013,'connection lost')
+    class Raw:
+        open=True
+        def cursor(self):return Cursor()
+        def close(self):self.open=False
+    def make_raw(_):
+        raw=Raw();created.append(raw);return raw
+    monkeypatch.setattr(database,'mysql_connection',make_raw)
+    pool=database.MySQLPool('mysql://test@localhost/shop')
+    monkeypatch.setattr(database,'mysql_pool',lambda _:pool)
+    db=connect('mysql://test@localhost/shop')
+    with pytest.raises(pymysql.OperationalError):
+        db.begin_write()
+    assert db.closed and not created[0].open
+    replacement=pool.acquire()
+    assert replacement is not created[0]
+    pool.discard(replacement)
+
+
+def test_idle_worker_polls_reuse_one_mysql_connection(monkeypatch):
+    import app.database as database
+    created = []
+    class Cursor:
+        def __init__(self):self.query=''
+        def __enter__(self):return self
+        def __exit__(self,*_):return None
+        def execute(self,query,parameters=None):self.query=query
+        def fetchone(self):
+            return (1,) if 'GET_LOCK' in self.query or 'RELEASE_LOCK' in self.query else None
+    class Raw:
+        open=True
+        def cursor(self):return Cursor()
+        def ping(self,reconnect=False):pass
+        def commit(self):pass
+        def rollback(self):pass
+        def close(self):self.open=False
+    def make_raw(_):
+        raw=Raw();created.append(raw);return raw
+    monkeypatch.setattr(database,'mysql_connection',make_raw)
+    pool=database.MySQLPool('mysql://test@localhost/shop')
+    monkeypatch.setattr(database,'mysql_pool',lambda _:pool)
+    app=SimpleNamespace(config={'DB':'mysql://test@localhost/shop'})
+    for _ in range(1201):
+        assert not process_next(app)
+    assert len(created)==1
 
 
 def test_mysql_authentication_notifications_and_utilities(mysql_system, tmp_path, monkeypatch):

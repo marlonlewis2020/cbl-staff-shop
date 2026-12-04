@@ -3,7 +3,9 @@ import re
 import sqlite3
 import hashlib
 import os
+import queue
 import ssl
+import threading
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -12,6 +14,8 @@ import pymysql
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK_ID = 0x43424C53484F50
+MYSQL_POOL_SIZE = 8
+MYSQL_POOL_WAIT_SECONDS = 30
 
 TABLE_COLUMNS = {
     'orders': ('id', 'employee', 'campaign', 'total', 'payload', 'sync_status', 'rowid'),
@@ -81,10 +85,75 @@ def mysql_connection(value):
     parsed = urlsplit(database_path(value))
     options = dict(host=parsed.hostname, port=parsed.port or 3306, user=unquote(parsed.username),
                    password=unquote(parsed.password or ''), database=unquote(parsed.path[1:]),
-                   charset='utf8mb4', autocommit=False, connect_timeout=10)
+                   charset='utf8mb4', autocommit=False, connect_timeout=10, read_timeout=60, write_timeout=60)
     if parsed.hostname not in ('localhost', '127.0.0.1', '::1'):
         options['ssl'] = ssl.create_default_context(cafile=os.getenv('MYSQL_SSL_CA') or None)
     return pymysql.connect(**options)
+
+
+class MySQLPool:
+    def __init__(self, value):
+        self.value = value
+        self.idle = queue.LifoQueue(maxsize=MYSQL_POOL_SIZE)
+        self.slots = threading.BoundedSemaphore(MYSQL_POOL_SIZE)
+
+    def acquire(self):
+        if not self.slots.acquire(timeout=MYSQL_POOL_WAIT_SECONDS):
+            raise RuntimeError('MySQL/MariaDB connection pool is exhausted.')
+        try:
+            while True:
+                try:
+                    raw = self.idle.get_nowait()
+                except queue.Empty:
+                    return mysql_connection(self.value)
+                try:
+                    raw.ping(reconnect=False)
+                except (pymysql.Error, OSError):
+                    if raw.open:
+                        raw.close()
+                else:
+                    return raw
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def release(self, raw):
+        try:
+            self.idle.put_nowait(raw)
+        except queue.Full:
+            if raw.open:
+                raw.close()
+            raise RuntimeError('MySQL/MariaDB connection pool is full.') from None
+        finally:
+            self.slots.release()
+
+    def discard(self, raw):
+        try:
+            if raw.open:
+                raw.close()
+        finally:
+            self.slots.release()
+
+
+_mysql_pools = {}
+_mysql_pools_lock = threading.Lock()
+
+
+def _reset_mysql_pools_after_fork():
+    global _mysql_pools, _mysql_pools_lock
+    _mysql_pools = {}
+    _mysql_pools_lock = threading.Lock()
+
+
+if hasattr(os, 'register_at_fork'):
+    os.register_at_fork(after_in_child=_reset_mysql_pools_after_fork)
+
+
+def mysql_pool(value):
+    with _mysql_pools_lock:
+        if value not in _mysql_pools:
+            _mysql_pools[value] = MySQLPool(value)
+        return _mysql_pools[value]
 
 
 def mysql_sql(query):
@@ -107,8 +176,10 @@ class Connection:
         self.postgres = postgres(value)
         self.mysql = mysql(value)
         self.lock_name = 'cbl-shop-' + hashlib.sha256(unquote(urlsplit(value).path).casefold().encode()).hexdigest()[:32] if self.mysql else None
+        self.pool = mysql_pool(value) if self.mysql else None
         self.raw = (psycopg.connect(value, prepare_threshold=None) if self.postgres
-                    else mysql_connection(value) if self.mysql else sqlite3.connect(value))
+                    else self.pool.acquire() if self.mysql else sqlite3.connect(value))
+        self.closed = False
         self.locked = False
         if self.postgres:
             try:
@@ -122,11 +193,14 @@ class Connection:
                     cursor.execute("SET SESSION sql_mode='STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_AUTO_VALUE_ON_ZERO'")
                     cursor.execute('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED')
                     cursor.execute('SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin')
-            except pymysql.Error:
-                self.raw.close()
+            except BaseException:
+                self.closed = True
+                self.pool.discard(self.raw)
                 raise
 
     def begin_write(self):
+        if self.mysql and self.closed:
+            raise pymysql.InterfaceError('MySQL/MariaDB connection is closed.')
         if self.postgres:
             # Match SQLite's serialized writes, including read-before-write transactions.
             if not self.locked:
@@ -134,15 +208,22 @@ class Connection:
                 self.locked = True
         elif self.mysql:
             if not self.locked:
-                with self.raw.cursor() as cursor:
-                    cursor.execute('SELECT GET_LOCK(%s, 30)', (self.lock_name,))
-                    if cursor.fetchone()[0] != 1:
-                        raise RuntimeError('Could not acquire the MySQL/MariaDB write lock.')
-                self.locked = True
+                try:
+                    with self.raw.cursor() as cursor:
+                        cursor.execute('SELECT GET_LOCK(%s, 30)', (self.lock_name,))
+                        if cursor.fetchone()[0] != 1:
+                            raise RuntimeError('Could not acquire the MySQL/MariaDB write lock.')
+                    self.locked = True
+                except BaseException:
+                    self.closed = True
+                    self.pool.discard(self.raw)
+                    raise
         else:
             self.raw.execute('BEGIN IMMEDIATE')
 
     def execute(self, query, parameters=()):
+        if self.mysql and self.closed:
+            raise pymysql.InterfaceError('MySQL/MariaDB connection is closed.')
         if self.mysql:
             if query.strip().upper() == 'BEGIN IMMEDIATE':
                 self.begin_write()
@@ -162,6 +243,8 @@ class Connection:
         return self.raw.execute(query, parameters)
 
     def executemany(self, query, parameters):
+        if self.mysql and self.closed:
+            raise pymysql.InterfaceError('MySQL/MariaDB connection is closed.')
         if self.mysql:
             self.begin_write()
             cursor = self.raw.cursor()
@@ -176,12 +259,40 @@ class Connection:
         return self.raw.executemany(query, parameters)
 
     def close(self):
-        self.raw.close()
+        if self.mysql:
+            self._finish_mysql(commit=False)
+        else:
+            self.raw.close()
+
+    def _finish_mysql(self, commit):
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            if commit:
+                self.raw.commit()
+            else:
+                self.raw.rollback()
+            if self.locked:
+                with self.raw.cursor() as cursor:
+                    cursor.execute('SELECT RELEASE_LOCK(%s)', (self.lock_name,))
+                    if cursor.fetchone()[0] != 1:
+                        raise RuntimeError('Could not release the MySQL/MariaDB write lock.')
+                self.raw.rollback()
+        except BaseException:
+            self.pool.discard(self.raw)
+            raise
+        self.pool.release(self.raw)
 
     def __enter__(self):
+        if self.mysql and self.closed:
+            raise pymysql.InterfaceError('MySQL/MariaDB connection is closed.')
         return self
 
     def __exit__(self, kind, value, traceback):
+        if self.mysql:
+            self._finish_mysql(commit=kind is None)
+            return
         try:
             if kind is None:
                 self.raw.commit()

@@ -30,6 +30,7 @@ def worker_error_code(error):
         number=getattr(error,'sqlite_errorcode',None)
         return 'DATABASE_SQLITE_'+str(number) if isinstance(number,int) else 'DATABASE_SQLITE_ERROR'
     if isinstance(error,RuntimeError) and str(error)=='Could not acquire the MySQL/MariaDB write lock.':return 'DATABASE_WRITE_LOCK_UNAVAILABLE'
+    if isinstance(error,RuntimeError) and str(error)=='MySQL/MariaDB connection pool is exhausted.':return 'DATABASE_POOL_EXHAUSTED'
     return 'UNEXPECTED_WORKER_ERROR'
 
 def initialize(app):
@@ -152,10 +153,12 @@ def start_worker(app):
     def run():
         while True:
             activity=app.extensions['database_activity']
-            worked=False
+            worked=False;delay=3
             if activity.enter():
                 try:worked=process_next(app)
-                except Exception as error:app.logger.warning('Notification worker unavailable [%s]; retrying in 3 seconds.',worker_error_code(error))
+                except Exception as error:
+                    code=worker_error_code(error);delay=300 if code=='DATABASE_MYSQL_1226' else 3
+                    app.logger.warning('Notification worker unavailable [%s]; retrying in %s seconds.',code,delay)
                 finally:activity.leave()
-            time.sleep(.25 if worked else 3)
+            time.sleep(.25 if worked else delay)
     threading.Thread(target=run,name='cbl-sale-email-worker',daemon=True).start()
