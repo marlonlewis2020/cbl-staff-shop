@@ -1,4 +1,4 @@
-import os, json, secrets, sqlite3, uuid, hashlib, re
+import os, json, secrets, uuid, hashlib, re
 from itsdangerous import URLSafeTimedSerializer, BadSignature
 from pathlib import Path
 from datetime import timedelta, date, datetime
@@ -8,6 +8,7 @@ from flask_wtf.csrf import CSRFProtect
 from flask_session import Session
 from dotenv import load_dotenv
 from .domain import LOCATIONS, SALE_CATEGORIES, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category, pack_prices
+from .database import connect, database_path, initialize_postgres, initialize_mysql, postgres, mysql, external
 ROOT=Path(__file__).resolve().parent.parent
 
 def create_app(test_config=None):
@@ -15,9 +16,13 @@ def create_app(test_config=None):
     app=Flask(__name__); demo=os.getenv('APP_MODE','demo')=='demo'
     secret=os.getenv('SECRET_KEY')
     if not demo and (not secret or len(secret)<32): raise RuntimeError('Set SECRET_KEY to 32+ random characters.')
-    app.config.update(SECRET_KEY=secret or secrets.token_hex(32),DEMO=demo,SESSION_TYPE='filesystem',SESSION_FILE_DIR=str(ROOT/'instance/sessions'),SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE')=='true',PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),DB=str(ROOT/os.getenv('DATABASE_PATH','instance/orders.sqlite')))
+    app.config.update(SECRET_KEY=secret or secrets.token_hex(32),DEMO=demo,SESSION_TYPE='filesystem',SESSION_FILE_DIR=str(ROOT/'instance/sessions'),SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE')=='true',PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),DB=database_path(os.getenv('DATABASE_PATH','instance/orders.sqlite'),ROOT))
     if test_config:app.config.update(test_config)
-    Path(app.config['DB']).parent.mkdir(parents=True,exist_ok=True)
+    if postgres(app.config['DB']):initialize_postgres(app.config['DB'])
+    elif mysql(app.config['DB']):initialize_mysql(app.config['DB'])
+    else:Path(app.config['DB']).parent.mkdir(parents=True,exist_ok=True)
+    from .database_backup import register as register_database_backup, session_generation
+    register_database_backup(app,lambda:admin())
     @app.before_request
     def limit_product_upload():
         if request.path=='/admin/products/import':
@@ -26,7 +31,12 @@ def create_app(test_config=None):
     @app.before_request
     def require_protected_session():
         path=request.path
-        protected=(path=='/admin' or path.startswith(('/admin/','/api/','/orders/')) or path in ('/auth/microsoft/callback','/logout'))
+        protected=(path=='/admin' or path.startswith(('/admin/','/api/','/orders/')) or path in ('/my-orders','/auth/microsoft/callback','/logout'))
+        if (session.get('user') or session.get('login_challenge')) and session.get('db_generation')!=session_generation(app.config['DB']):
+            session.clear()
+            if not protected:
+                flash('Your session has ended. Please sign in again.','warning')
+                return redirect('/')
         if request.endpoint and protected and not session.get('user'):
             message='Your session has ended. Please sign in again.'
             if request.is_json or path.startswith('/api/') or request.headers.get('X-Requested-With')=='XMLHttpRequest':
@@ -34,14 +44,16 @@ def create_app(test_config=None):
             flash(message,'warning')
             return redirect('/')
     Session(app); CSRFProtect(app)
-    with sqlite3.connect(app.config['DB']) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, total INTEGER, payload TEXT, sync_status TEXT DEFAULT "pending", UNIQUE(employee,campaign,id))')
-    with sqlite3.connect(app.config['DB']) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, payload TEXT)')
-        db.execute('CREATE TABLE IF NOT EXISTS products (sku TEXT PRIMARY KEY, payload TEXT, deleted INTEGER DEFAULT 0)')
-        db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
-        db.execute('CREATE TABLE IF NOT EXISTS audit (at TEXT, actor TEXT, action TEXT, detail TEXT)')
-        db.execute('CREATE TABLE IF NOT EXISTS access_blocks (subject TEXT PRIMARY KEY, blocked INTEGER NOT NULL, version INTEGER NOT NULL)')
+    if not external(app.config['DB']):
+        with connect(app.config['DB']) as db:
+            db.execute('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, total INTEGER, payload TEXT, sync_status TEXT DEFAULT "pending", UNIQUE(employee,campaign,id))')
+            db.execute('CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, payload TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS products (sku TEXT PRIMARY KEY, payload TEXT, deleted INTEGER DEFAULT 0)')
+            db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS audit (at TEXT, actor TEXT, action TEXT, detail TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS access_blocks (subject TEXT PRIMARY KEY, blocked INTEGER NOT NULL, version INTEGER NOT NULL)')
+    with connect(app.config['DB']) as db:
+        db.begin_write()
         if not db.execute("SELECT 1 FROM settings WHERE key='catalog_seeded'").fetchone():
             for x in json.loads((ROOT/'data/catalog.json').read_text()):db.execute('INSERT INTO products(sku,payload) VALUES(?,?)',(x['sku'],json.dumps(x)))
             db.execute("INSERT INTO settings VALUES('catalog_seeded','true')")
@@ -54,7 +66,7 @@ def create_app(test_config=None):
     signer=URLSafeTimedSerializer(app.config['SECRET_KEY'],salt='purchase-review')
     def review_digest(lines,sale,terms):return hashlib.sha256(json.dumps(dict(lines=lines,sale=sale,terms=terms),sort_keys=True).encode()).hexdigest()
     def all_sales():
-        with sqlite3.connect(app.config['DB']) as db:return [json.loads(r[0]) for r in db.execute('SELECT payload FROM sales')]
+        with connect(app.config['DB']) as db:return [json.loads(r[0]) for r in db.execute('SELECT payload FROM sales')]
     def sale_for(sale_id):
         sale=next((x for x in all_sales() if x['id']==sale_id),None)
         if not sale:raise ValueError('Select a valid sale.')
@@ -78,11 +90,11 @@ def create_app(test_config=None):
             if limits.get('max_quantity') and sum(l['quantity'] for l in matching)>limits['max_quantity']:raise ValueError('Product quantity limit exceeded for '+sku)
             if limits.get('max_cost_cents') and sum(l['total_cents'] for l in matching)>limits['max_cost_cents']:raise ValueError('Product spending limit exceeded for '+sku)
     def current_catalog():
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             products=[json.loads(r[0]) for r in db.execute('SELECT payload FROM products WHERE deleted=0')]
         return {p['sku']:dict(p,category=product_category(p),prices=pack_prices(p['prices'])) for p in products}
     def role_list(key):
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             r=db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
             return json.loads(r[0]) if r else []
     def owners():return role_list('owners')
@@ -97,7 +109,7 @@ def create_app(test_config=None):
     def employee():
         user=session.get('user')
         if not user:abort(401)
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             access=db.execute('SELECT blocked,version FROM access_blocks WHERE subject=?',(user['sub'],)).fetchone()
         if access and (access[0] or access[1]!=session.get('access_version',0)):
             session.clear();abort(403,description='Your session is no longer authorized. Sign in again or contact an administrator.')
@@ -134,10 +146,14 @@ def create_app(test_config=None):
     def home():
         if session.get('user'):employee()
         return render_template('shop.html',demo=demo,user=session.get('user'),locations=LOCATIONS,configured=bool(admins()),owner_setup_needed=not owners(),is_admin=session.get('user',{}).get('sub') in admins())
+    @app.get('/my-orders')
+    def my_orders():
+        employee()
+        return render_template('my_orders.html')
     @app.post('/auth/demo')
     def demo_login():
         if not demo:abort(404)
-        session.clear();session['user']={'sub':'DEMO','employee_id':'DEMO-1042','name':'Alex Morgan','location':'Head Office','active':True,'permanent':True};session.permanent=True
+        session.clear();session['user']={'sub':'DEMO','employee_id':'DEMO-1042','name':'Alex Morgan','location':'Head Office','active':True,'permanent':True};session['db_generation']=session_generation(app.config['DB']);session.permanent=True
         flash('Demo session opened.','success')
         return redirect('/')
     @app.post('/logout')
@@ -166,7 +182,7 @@ def create_app(test_config=None):
             check_tenure(u,sale,now().date())
             lines,total=quote(data.get('items'),sale_catalog(sale))
             terms=payment_terms(sale,data.get('payment_method'),total,u['name'])
-            with sqlite3.connect(app.config['DB']) as db:validate_sale_limits(db,u,sale,lines,total)
+            with connect(app.config['DB']) as db:validate_sale_limits(db,u,sale,lines,total)
             return jsonify(quote_token=signer.dumps(review_digest(lines,sale,terms)),lines=lines,total_cents=total,payment_method=terms['method'],payment_label=terms['label'],authorization=terms['authorization'],schedule=terms['schedule'])
         except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
     @app.post('/api/orders')
@@ -201,7 +217,7 @@ def create_app(test_config=None):
             payments=terms['schedule']
             text=terms['authorization']
             payload=dict(id=key,invoice_number='CBL-'+key.upper(),employee=u,department_lookup_unavailable=not demo and not bool(u.get('department')),order_date=now().isoformat(),location=data['location'],sale_id=sale['id'],sale_name=sale['name'],pickup_date=sale['pickup_date'] or 'To be confirmed',lines=lines,subtotal_cents=total,total_cents=total,payments=payments,payment_method=terms['method'],payment_terms=terms,payment_status='Awaiting COD payment' if terms['method']=='cod' else 'Awaiting payroll recovery',eligibility_snapshot=dict(minimum_tenure_months=sale.get('minimum_tenure_months',0),hire_date=u.get('hire_date')),authorization=text,authorization_timestamp=now().isoformat(),employee_signature=u['name'],signature_method='Authenticated checkbox authorization',pc_officer='',customer_service_representative='',sales_order_number='',invoice_email_status='demo_not_sent' if demo else 'pending',order_status='Submitted - awaiting approval',payroll_status='Not applicable - COD' if terms['method']=='cod' else 'Not submitted',demo=demo)
-            with sqlite3.connect(app.config['DB']) as db:
+            with connect(app.config['DB']) as db:
                 db.execute('BEGIN IMMEDIATE')
                 old=db.execute('SELECT employee,payload FROM orders WHERE id=?',(key,)).fetchone()
                 if old:
@@ -220,11 +236,11 @@ def create_app(test_config=None):
     @app.get('/api/orders')
     def orders():
         u=employee()
-        with sqlite3.connect(app.config['DB']) as db:items=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? ORDER BY rowid DESC',(u['sub'],))]
+        with connect(app.config['DB']) as db:items=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? ORDER BY rowid DESC',(u['sub'],))]
         return jsonify([o for o in items if request.args.get('view')=='all' or not o.get('deleted_at')])
     def accessible_order(order_id):
         u=employee()
-        with sqlite3.connect(app.config['DB']) as db:r=db.execute('SELECT employee,payload FROM orders WHERE id=?',(order_id,)).fetchone()
+        with connect(app.config['DB']) as db:r=db.execute('SELECT employee,payload FROM orders WHERE id=?',(order_id,)).fetchone()
         if not r or (r[0]!=u['sub'] and u['sub'] not in admins()):abort(404)
         return u,json.loads(r[1])
     @app.get('/orders/<order_id>/invoice')
@@ -252,7 +268,7 @@ def create_app(test_config=None):
     def delete_order(order_id):
         u,existing=accessible_order(order_id);data=request.get_json() or {};reason=data.get('reason','')
         if not isinstance(reason,str) or len(reason)>500:return jsonify(error='Deletion reason must be 500 characters or fewer.'),400
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload,sync_status FROM orders WHERE id=?',(order_id,)).fetchone();o=json.loads(r[0])
             if o.get('deleted_at'):return jsonify(o)
             processed=bool(o.get('pickup_reported_at') or o.get('pickup_confirmed_at') or o.get('payment_received_at') or any(not p.get('voided_at') for p in o.get('payroll_payments',[])) or r[1] in ['sending','synced','uncertain'] or o.get('payroll_status','Not submitted') not in ['Not submitted','Not applicable - COD'])
@@ -263,7 +279,7 @@ def create_app(test_config=None):
     @app.post('/api/orders/<order_id>/pickup')
     def report_pickup(order_id):
         u=employee()
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT employee,payload FROM orders WHERE id=?',(order_id,)).fetchone()
             if not r or r[0]!=u['sub']:abort(404)
             o=json.loads(r[1])
@@ -276,7 +292,7 @@ def create_app(test_config=None):
                 db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'employee_reported_pickup',order_id))
         return jsonify(o)
     def report_data(default_view='active',*,view=None):
-        with sqlite3.connect(app.config['DB']) as db:orders=[dict(json.loads(r[0]),sync_status=r[1]) for r in db.execute('SELECT payload,sync_status FROM orders ORDER BY rowid DESC')]
+        with connect(app.config['DB']) as db:orders=[dict(json.loads(r[0]),sync_status=r[1]) for r in db.execute('SELECT payload,sync_status FROM orders ORDER BY rowid DESC')]
         selected=request.args.get('sale_id','');location=request.args.get('location','')
         if view is None:view=request.args.get('view',default_view)
         orders=[o for o in orders if view=='all' or (bool(o.get('deleted_at')) if view=='deleted' else not o.get('deleted_at'))]
@@ -322,7 +338,7 @@ def create_app(test_config=None):
     @app.post('/admin/orders/<order_id>')
     def update_order(order_id):
         u=admin();data=request.get_json() or {}
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()
             if not r:abort(404)
             o=json.loads(r[0])
@@ -353,7 +369,7 @@ def create_app(test_config=None):
         if not isinstance(data,dict):return jsonify(error='Enter valid payroll payment details.'),400
         action=data.get('action')
         if action not in ('record','void'):return jsonify(error='Choose a valid payroll payment action.'),400
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');row=db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()
             if not row:abort(404)
             order=json.loads(row[0])
@@ -397,13 +413,13 @@ def create_app(test_config=None):
             app.logger.warning('Access management directory lookup failed.')
             abort(503,description='Unable to load the employee directory. No access changes were made.')
         owner_set=set(owners());admin_set=set(role_list('admins'))
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             blocked={r[0] for r in db.execute('SELECT subject FROM access_blocks WHERE blocked=1')}
             master=db.execute("SELECT value FROM settings WHERE key='master_owner'").fetchone()
         candidates={p['sub']:p for p in people}
         for subject in owner_set|admin_set|blocked:
             candidates.setdefault(subject,dict(sub=subject,name='Unavailable directory entry',email=subject))
-        return render_template('access.html',people=sorted(candidates.values(),key=lambda p:(p['name'].casefold(),p['sub'])),owners=owner_set,admins=admin_set,blocked=blocked,is_owner=u['sub'] in owner_set,actor=u['sub'],master=master[0] if master else '',master_email=os.getenv('MASTER_EMAIL','').strip().lower())
+        return render_template('access.html',people=sorted(candidates.values(),key=lambda p:(p['name'].casefold(),p['sub'])),owners=owner_set,admins=admin_set,blocked=blocked,is_owner=u['sub'] in owner_set,actor=u['sub'],master=master[0] if master else '',master_email=os.getenv('MASTER_EMAIL','').strip().lower(),database_backend='PostgreSQL' if postgres(app.config['DB']) else 'MySQL/MariaDB' if mysql(app.config['DB']) else None)
     @app.post('/admin/access')
     def access_change():
         u=admin();subject=request.form.get('subject','');action=request.form.get('action','')
@@ -420,7 +436,7 @@ def create_app(test_config=None):
                 if isinstance(error,HTTPException):raise
                 app.logger.warning('Access target verification failed; no access changes made.')
                 abort(503,description='Unable to verify the selected employee. No access changes were saved.')
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE')
             def read_roles(key):
                 row=db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
@@ -462,7 +478,7 @@ def create_app(test_config=None):
     @app.get('/admin')
     def admin_page():
         admin()
-        with sqlite3.connect(app.config['DB']) as db:queue=[dict(id=r[0],status=r[1]) for r in db.execute('SELECT id,sync_status FROM orders ORDER BY rowid DESC')]
+        with connect(app.config['DB']) as db:queue=[dict(id=r[0],status=r[1]) for r in db.execute('SELECT id,sync_status FROM orders ORDER BY rowid DESC')]
         products=list(current_catalog().values());sales=all_sales()
         categories=sorted(set(SALE_CATEGORIES)|{p['category'] for p in products if p['category']}|{category for sale in sales for category in sale.get('selected_categories',[])})
         return render_template('admin.html',products=products,queue=queue,demo=demo,sales=sales,categories=categories,locations=LOCATIONS,notifications=sale_notifications.jobs(app))
@@ -508,7 +524,7 @@ def create_app(test_config=None):
             if 'disabled_locations' in data:
                 if not isinstance(disabled_locations,list) or any(not isinstance(location,str) or location not in LOCATIONS for location in disabled_locations) or len(disabled_locations)!=len(set(disabled_locations)):raise ValueError('Choose valid collection locations without duplicates.')
             job_id=None
-            with sqlite3.connect(app.config['DB']) as db:
+            with connect(app.config['DB']) as db:
                 db.execute('BEGIN IMMEDIATE')
                 existing=db.execute('SELECT payload FROM sales WHERE id=?',(sale_id,)).fetchone()
                 created=not bool(existing)
@@ -528,7 +544,7 @@ def create_app(test_config=None):
     def share_sale(sale_id):
         u=admin()
         if demo:return jsonify(error='Sale emails are disabled in demo mode.'),409
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload FROM sales WHERE id=?',(sale_id,)).fetchone()
             if not r:abort(404)
             sale=json.loads(r[0])
@@ -581,7 +597,7 @@ def create_app(test_config=None):
     def product_export():
         admin()
         from .product_spreadsheet import export_products
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             products=[(json.loads(payload),deleted) for payload,deleted in db.execute('SELECT payload,deleted FROM products')]
         return send_file(export_products(products),as_attachment=True,download_name='CBL_Products.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
@@ -594,7 +610,7 @@ def create_app(test_config=None):
         try:
             rows=parse_products(upload.stream.read(MAX_FILE_BYTES+1))
             prepared=[]
-            with sqlite3.connect(app.config['DB']) as db:
+            with connect(app.config['DB']) as db:
                 db.execute('BEGIN IMMEDIATE')
                 for row_number,values,baseline in rows:
                     sku=values['sku']
@@ -639,11 +655,11 @@ def create_app(test_config=None):
         sku=data.get('sku','')
         if not isinstance(sku,str) or not sku or len(sku)>40 or not sku.replace('-','').isalnum():abort(400)
         if data.get('delete') is True:
-            with sqlite3.connect(app.config['DB']) as db:
+            with connect(app.config['DB']) as db:
                 db.execute('UPDATE products SET deleted=1 WHERE sku=?',(sku,))
                 db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'delete_product',sku))
             return jsonify(ok=True)
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             row=db.execute('SELECT payload FROM products WHERE sku=?',(sku,)).fetchone()
             previous=json.loads(row[0]) if row else {}
             write_product(db,u,product_payload(data,previous))
@@ -659,7 +675,7 @@ def create_app(test_config=None):
         skus=[p.get('sku') for p in variants]
         if any(not isinstance(s,str) or not s for s in skus) or len(set(skus))!=len(skus):abort(400,description='Each variant needs a different material code.')
         if edit_sku is not None and (not isinstance(edit_sku,str) or edit_sku!=skus[0]):abort(400,description='The edited product must be the first variant.')
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE')
             prepared=[]
             for entry in variants:

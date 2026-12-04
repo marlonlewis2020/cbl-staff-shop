@@ -56,6 +56,25 @@ def test_navigation_is_admin_only_and_signout_is_available(system):
     navigation=nav(c.get('/'))
     assert b'Sign out' not in navigation and b'href="/admin/reports"' not in navigation
 
+def test_shop_family_filter_and_separate_order_page(system):
+    from html.parser import HTMLParser
+    app,c=system;seed(app);sale(c);order=buy(c).json
+    class Tags(HTMLParser):
+        def __init__(self):super().__init__();self.tags=[]
+        def handle_starttag(self,tag,attrs):self.tags.append((tag,dict(attrs)))
+    shop=c.get('/').get_data(as_text=True)
+    tags=Tags();tags.feed(shop)
+    details=next(attrs for tag,attrs in tags.tags if tag=='details' and attrs.get('id')=='familyfiltersection')
+    assert 'open' not in details and 'hidden' in details
+    assert 'id="history"' not in shop and 'href="/my-orders"' in shop
+    page=c.get('/my-orders')
+    assert page.status_code==200 and b'<h1>My orders</h1>' in page.data
+    assert b'id="history"' in page.data and b'id="showdeleted"' in page.data
+    assert b'/static/my-orders.js' in page.data and b'id="catalogarea"' not in page.data
+    assert c.get('/api/orders').json[0]['id']==order['id']
+    c.post('/logout')
+    assert c.get('/my-orders').status_code==302 and c.get('/my-orders').location=='/'
+
 def test_navigation_signout_uses_csrf(system):
     import re
     app,c=system;app.config['WTF_CSRF_ENABLED']=True
@@ -67,6 +86,73 @@ def test_navigation_signout_uses_csrf(system):
     assert c.post('/logout',data={'csrf_token':token}).status_code==302
     assert c.get('/api/orders').status_code==401
 
+def test_owner_database_backup_and_full_restore(system):
+    from io import BytesIO
+    app,c=system;seed(app);sale(c);order=buy(c).json
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("INSERT INTO settings VALUES('owners',?)",(json.dumps(['DEMO']),))
+        db.execute("UPDATE settings SET value=? WHERE key='admins'",(json.dumps(['DEMO','OTHER']),))
+        db.execute("INSERT INTO notification_jobs VALUES(?,?,?,?,?,?,?,?,?)",('job','test-sale','employees','DEMO','2026','2026','queued','{}','{}'))
+        db.execute("INSERT INTO pickup_response_tokens(id,order_id,revoked) VALUES('token','order',0)")
+        db.execute("INSERT INTO login_codes(id,email) VALUES('old-code','user@example.com')")
+    other=app.test_client()
+    with other.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
+    assert other.get('/admin/database/backup').status_code==403
+    assert other.post('/admin/database/restore',data={}).status_code==403
+    assert b'Database backup and restore' not in other.get('/admin/access').data
+    assert b'Database backup and restore' in c.get('/admin/access').data
+    app.config['WTF_CSRF_ENABLED']=True
+    assert c.post('/admin/database/restore',data={}).status_code==400
+    app.config['WTF_CSRF_ENABLED']=False
+    response=c.get('/admin/database/backup')
+    assert response.status_code==200 and response.data.startswith(b'SQLite format 3\x00')
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("DELETE FROM sales WHERE id='test-sale'")
+        db.execute("DELETE FROM orders WHERE id=?",(order['id'],))
+        db.execute("INSERT INTO sales VALUES('new-sale','{}')")
+        db.execute("UPDATE settings SET value=? WHERE key='owners'",(json.dumps(['DEMO','OTHER']),))
+    stale=app.test_client();stale.post('/auth/demo')
+    body={'confirmation':'RESTORE','backup':(BytesIO(response.data),'backup.sqlite')}
+    restored=c.post('/admin/database/restore',data=body,content_type='multipart/form-data')
+    assert restored.status_code==302 and restored.location=='/'
+    with sqlite3.connect(app.config['DB']) as db:
+        assert db.execute('SELECT id FROM sales').fetchall()==[('test-sale',)]
+        assert db.execute('SELECT id FROM orders').fetchall()==[(order['id'],)]
+        assert json.loads(db.execute("SELECT value FROM settings WHERE key='owners'").fetchone()[0])==['DEMO']
+        assert db.execute("SELECT status FROM notification_jobs WHERE id='job'").fetchone()[0]=='skipped'
+        assert db.execute("SELECT revoked FROM pickup_response_tokens WHERE id='token'").fetchone()[0]==1
+        assert db.execute('SELECT COUNT(*) FROM login_codes').fetchone()[0]==0
+        assert db.execute("SELECT COUNT(*) FROM audit WHERE action='restore_database'").fetchone()[0]==1
+    assert stale.get('/api/orders').status_code==401
+    assert other.get('/admin/access').status_code==302
+    assert c.get('/admin/access').status_code==302
+    assert stale.post('/auth/demo').status_code==302
+    assert stale.get('/admin/access').status_code==200
+
+def test_database_restore_rejects_bad_backups_and_busy_system(system,tmp_path,monkeypatch):
+    from io import BytesIO
+    import app.database_backup as backup_module
+    app,c=system;seed(app);sale(c)
+    with sqlite3.connect(app.config['DB']) as db:db.execute("INSERT INTO settings VALUES('owners',?)",(json.dumps(['DEMO']),))
+    backup=c.get('/admin/database/backup').data
+    def restore(data,confirmation='RESTORE'):
+        return c.post('/admin/database/restore',data={'confirmation':confirmation,'backup':(BytesIO(data),'backup.sqlite')},content_type='multipart/form-data')
+    assert restore(backup,'wrong').status_code==400
+    assert restore(b'not a database').status_code==400
+    path=tmp_path/'incompatible.sqlite';path.write_bytes(backup)
+    with sqlite3.connect(path) as db:db.execute('DROP TABLE orders')
+    assert restore(path.read_bytes()).status_code==400
+    activity=app.extensions['database_activity'];assert activity.enter()
+    try:assert restore(backup).status_code==503
+    finally:activity.leave()
+    assert activity.enter(restore=True)
+    try:assert c.get('/api/orders').status_code==503
+    finally:activity.leave(restore=True)
+    monkeypatch.setattr(backup_module,'MAX_DATABASE_BYTES',128)
+    assert restore(b'x'*129).status_code==413
+    with sqlite3.connect(app.config['DB']) as db:
+        assert db.execute("SELECT id FROM sales").fetchall()==[('test-sale',)]
+        assert db.execute("SELECT COUNT(*) FROM audit WHERE action='restore_database'").fetchone()[0]==0
 def test_expired_session_redirects_pages_and_preserves_api_errors(system):
     import re
     app,c=system;seed(app);app.config['WTF_CSRF_ENABLED']=True

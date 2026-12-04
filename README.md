@@ -14,30 +14,108 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 - The configured master owner signs in using `MASTER_EMAIL` and `MASTER_VERIFICATION_CODE` and must match an active BambooHR employee. The master cannot be removed or blocked. Owners can manage administrators and other owners (maximum three owners including the master); owners and admins can block or unblock employees and admins. Blocking invalidates existing sessions.
 - Configurable sales: enabled flag, opening/closing timestamps, pickup date, included products, per-employee maximum spend, distinct products, total quantity and optional product-specific quantity/cost limits. Set a dollar limit, a quantity limit or both. A zero dollar limit means no dollar cap; at least one sale-level limit must remain set. All limits accumulate across an employee's orders in a sale. Closing time is exclusive. Server-side rules apply even if a page stays open past closing.
 - Server-calculated checkout, signed review token, recorded deduction authorization, protected order history and idempotent submissions.
+- The Shop offers a collapsed, expandable product-family filter. A separate My orders page provides order history, invoices, pickup reporting and deletion.
 - Basket edits are checked against sale limits and earlier orders before they are accepted; limits are rechecked when submitting an order.
 - Separate employee pickup report and admin collection confirmation linked to a signed pickup sheet reference. Pickup never marks payroll paid.
 - Unified admin Reports page with dashboard, sales history, shared filters and Excel downloads for orders, payment terms, and pickup, sorted by distribution centre and employee. A separate export includes a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
-- Local transactional SQLite order store, audit records and delegated Microsoft Graph Excel append connector.
+- Transactional SQLite, PostgreSQL, MySQL or MariaDB order store, audit records and delegated Microsoft Graph Excel append connector.
 
 ## Start locally
 
 On Windows, run `Start_CBL_Shop.bat`. It creates `.env` from `.env.example` if
 needed, installs dependencies, and guides you through missing settings. Existing
-environment and `.env` values are retained. The database prompt defaults to the
-configured `DATABASE_PATH` (normally `instance/orders.sqlite`); enter a SQLite
-path or a URL such as `sqlite:///instance/orders.sqlite` to choose another file.
+environment and `.env` values are retained. When using SQLite, the database prompt
+defaults to the configured `DATABASE_PATH` (normally `instance/orders.sqlite`);
+enter a SQLite path or a URL such as `sqlite:///instance/orders.sqlite` to choose
+another file. A configured PostgreSQL, MySQL or MariaDB URL is used without displaying it.
 Missing SQLite tables and the initial catalogue are created without deleting
 existing records. An incompatible existing table stops startup; back up the
 database and obtain migration guidance rather than deleting it. Choosing a new
 file does not copy orders or other data from the old database.
 
-Only SQLite is currently supported. MySQL, PostgreSQL and SQL Server URLs are
-not accepted; their support is deferred. For live mode, set `APP_MODE=live` in
+`DATABASE_PATH` can instead contain a `postgresql://`, `postgres://`, or
+`mysql://` connection URL. Set it privately in `.env` or the deployment environment; never put a
+password in source control or command history. For remote databases, configure
+verified TLS according to the provider's instructions. For live mode, set `APP_MODE=live` in
 `.env` before starting and follow the BambooHR and SMTP prompts. The optional
 Microsoft integration and public HTTPS URL can also be configured in the
 wizard. Existing settings, including defaults in `.env`, are not re-prompted;
-edit `.env` to change them. The wizard checks the local configuration and
-schema, but does not verify external credentials or connections.
+edit `.env` to change them. The wizard checks the database schema and, for
+PostgreSQL, MySQL or MariaDB, the connection; it does not verify other external credentials.
+
+The app automatically creates the `cbl_shop` PostgreSQL schema on first start
+using `postgresql_schema.sql`; alternatively, run that file first on a database
+where `cbl_shop` does not already exist. Existing incompatible schemas stop
+startup without being overwritten. The connecting database role needs permission
+to create the schema on first start and to read and write its tables afterward.
+The schema revokes public access; grant only the needed database role access and
+do not expose it through Supabase's Data API without appropriate permissions
+and row-level security.
+
+PostgreSQL does not have SQLite's implicit `rowid`. The orders and notification
+jobs tables therefore have an explicit identity `rowid` for their existing
+insertion-order queries. A future data migration must copy their SQLite rowids
+and advance the identity sequences before adding new records. PostgreSQL primary
+keys cannot contain nulls, unlike some SQLite primary keys; check the source
+before migration. SQLite REAL timestamps use double precision in this schema to
+preserve their range and precision. Selecting a PostgreSQL URL does not copy the
+existing SQLite data: a fresh database is initialized with the default catalogue.
+To move existing data, take a compatible SQLite backup, use a maintenance window,
+start the PostgreSQL-backed app and sign in as its initial master owner, then
+restore the backup using the owner controls described below. Restoring replaces
+that initial owner with the backed-up access assignments. Verify the restored
+data and sign in as an owner from the backup before switching users over.
+
+### MySQL/MariaDB configuration and SQLite migration
+
+MySQL 8.0.23 or later and MariaDB 11.8 or later are supported. Create a dedicated empty
+database, and set `DATABASE_PATH` privately in `.env` or the deployment
+environment to `mysql://USER:PASSWORD@HOST:3306/DATABASE` for either server. URL-encode special
+characters in the username, password and database name. Query parameters are not
+supported. Remote connections require TLS with certificate and hostname
+verification using system trusted CAs. If the provider supplies a separate CA,
+set `MYSQL_SSL_CA` to its certificate file. Loopback connections are intended
+for local development. The database user needs table creation and read/write
+permissions, and the ability to use MySQL/MariaDB named locks. Do not share shop tables
+with other applications or bypass the app's locking protocol.
+
+On first start the app creates the tables from `mysql_schema.sql` in the
+selected database and seeds the catalogue. Existing incompatible or partial
+shop schemas stop startup. DDL is not transactional in MySQL or MariaDB: if first-time
+creation is interrupted, have a database administrator inspect and repair the
+partial schema before restarting. No existing data is copied automatically.
+Indexed identifiers are limited to 255 characters, and null primary keys from
+SQLite cannot be imported.
+
+To migrate an existing compatible SQLite database using SQL:
+
+1. Schedule a maintenance window, stop all application instances and workers,
+   and securely back up both databases. Do not switch users until verification.
+2. Create an empty, dedicated MySQL or MariaDB database. In a database client, select that
+   database and run `mysql_schema.sql` **before** starting the app.
+3. Generate a data script outside the repository, using an existing SQLite
+   database or compatible backup. For example, from the project folder on
+   Windows, after creating a secure `C:\secure` directory:
+
+   ```powershell
+   .\.venv\Scripts\python.exe .\export_sqlite_to_mysql.py --sqlite .\instance\orders.sqlite --output C:\secure\shop-migration.sql
+   ```
+
+4. Import that script into the same empty tables using a client configured
+   to stop on the first error; do not use a force/continue-on-error option. The
+   inserts are transactional. On any failure, roll back and investigate before
+   retrying. Do not import into an app-seeded or populated database.
+5. Configure `DATABASE_PATH`, start the app, and verify sales, orders, products,
+   owners and reports before switching users. The import preserves order and
+   notification ordering, invalidates existing sessions and login codes,
+   revokes pickup links and cancels pending notifications. Reconcile external
+   payments, emails and SharePoint data separately.
+
+The export contains sensitive employee and business data. Protect its directory
+and access permissions, never commit it, and securely remove it when no longer
+needed. The exporter refuses to overwrite an existing file or save inside the
+repository. Alternatively, an owner can restore a compatible SQLite backup
+into an initialized MySQL- or MariaDB-backed app as described below.
 
 Once Flask is listening, `logs/config-report.json` records the last successfully
 started configuration. Secrets are marked as configured but never included;
@@ -118,6 +196,14 @@ Filter by sale/location before Download Excel + pickup sign-off. The workbook co
 The admin Reports page combines the dashboard and sales history, including closed or disabled sales with no orders, and shows each employee's ordered items and quantities alongside order actions. Its shared sale, location and order-status filters apply to the dashboard, order list and downloads; the default is all orders, including deleted orders. Pickup items remain active-only regardless of status. The order and payment exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule. Existing /admin/dashboard links redirect to Reports and retain their filters.
 
 The separate Pickup items report and Excel download show non-deleted orders, including already collected orders. They combine quantities for matching material code, item description and order unit across each employee's orders at a location, sorted by location and employee. Filter by sale and location to prepare a particular pickup; different variants and units remain separate.
+
+## Database backup and restore
+
+Owners can download a SQLite-format backup or restore a compatible backup from Employee access. For SQLite this covers the whole database; for PostgreSQL it covers the shop's tables in `cbl_shop`, and for MySQL/MariaDB it covers the shop's tables in the selected database, not other database objects. These files contain sensitive employee and business data; protect them and keep copies outside the server. The backup contains the shop data only, not environment settings, sessions, Microsoft credentials, uploaded files or external systems. The download and upload limit is 256 MiB, and restores require a backup with the same database schema as the running app. PostgreSQL, MySQL and MariaDB restores accept compatible SQLite backups and preserve order and notification ordering.
+
+Restore replaces all current shop records, including owners, administrators, sales, orders and audit history. Download and securely store a current backup first. Plan a maintenance window, use one application process and ensure no external process is accessing the database. The app rejects restores while another request or its notification worker is active, and rejects new requests during restore. This guard is process-local: stop other app instances, workers and database clients before restoring. After restore, all existing sessions and login challenges are invalidated, pickup response links are revoked, and queued or processing notifications are cancelled to avoid replaying emails. The restore is recorded in the restored audit log. Reconcile payments, emails and SharePoint data separately; restoring the database does not reverse those external actions.
+
+Backups do not make Render's filesystem persistent. Configure persistent storage as described below, and do not rely on an on-server copy as the only backup.
 
 ## Files
 

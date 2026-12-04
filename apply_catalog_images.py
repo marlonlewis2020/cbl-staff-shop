@@ -1,13 +1,14 @@
 """Apply bundled PCJ images to an existing database while preserving custom images/prices."""
-import os,json,sqlite3
+import os,json
 from pathlib import Path
 from datetime import datetime,timezone
 from dotenv import load_dotenv
+from app.database import connect, database_path, external
 root=Path(__file__).parent;load_dotenv(root/'.env')
-path=root/os.getenv('DATABASE_PATH','instance/orders.sqlite')
-if not path.exists():raise SystemExit('No database yet. New installations automatically use the current image mappings.')
+path=database_path(os.getenv('DATABASE_PATH','instance/orders.sqlite'),root)
+if not external(path) and not Path(path).exists():raise SystemExit('No database yet. New installations automatically use the current image mappings.')
 updated=skipped=0
-with sqlite3.connect(path) as db:
+with connect(path) as db:
     db.execute('BEGIN IMMEDIATE')
     for mapping in json.loads((root/'data/pcj_image_mappings.json').read_text()):
         row=db.execute('SELECT payload FROM products WHERE sku=?',(mapping['sku'],)).fetchone()

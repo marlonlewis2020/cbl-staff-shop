@@ -165,11 +165,14 @@ def test_employee_access_list_is_sorted_and_has_filter_data(login_system,monkeyp
     assert access_post(c,'block',users['2']).status_code==302
     page=c.get('/admin/access')
     class Rows(HTMLParser):
-        def __init__(self):super().__init__();self.rows=[]
+        def __init__(self):super().__init__();self.rows=[];self.list_region=None
         def handle_starttag(self,tag,attrs):
             attrs=dict(attrs)
             if tag=='tr' and 'data-subject' in attrs:self.rows.append(attrs)
+            if tag=='div' and attrs.get('id')=='accesslist':self.list_region=attrs
     parser=Rows();parser.feed(page.get_data(as_text=True))
+    assert parser.list_region is not None
+    assert parser.list_region['role']=='region' and parser.list_region['aria-label']=='Employees' and parser.list_region['tabindex']=='0'
     assert [r['data-name'] for r in parser.rows]==sorted((r['data-name'] for r in parser.rows),key=str.casefold)
     by_subject={r['data-subject']:r for r in parser.rows}
     assert by_subject[users['1']['sub']]['data-role']=='administrator'

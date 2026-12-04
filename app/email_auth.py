@@ -1,8 +1,10 @@
 """Single-use email codes with expiry, attempt limits and persistent throttling."""
-import os, time, secrets, hmac, hashlib, sqlite3, smtplib, ssl, json
+import os, time, secrets, hmac, hashlib, smtplib, ssl, json
 from email.message import EmailMessage
 from flask import request, session, render_template, redirect, abort, flash
 from .bamboohr import failure_code
+from .database_backup import session_generation
+from .database import connect, external
 
 GENERIC='If this email belongs to an eligible employee, a verification code has been sent. Check your inbox and spam folder.'
 
@@ -27,9 +29,10 @@ def send_message(msg):
 
 def register_email_auth(app,bamboo):
     dbpath=app.config['DB']
-    with sqlite3.connect(dbpath) as db:
-        db.execute('CREATE TABLE IF NOT EXISTS login_codes (id TEXT PRIMARY KEY, email TEXT, employee_id TEXT, digest TEXT, expires REAL, attempts INTEGER DEFAULT 0, consumed INTEGER DEFAULT 0, owner TEXT)')
-        db.execute('CREATE TABLE IF NOT EXISTS login_requests (email_hash TEXT, ip_hash TEXT, at REAL)')
+    if not external(dbpath):
+        with connect(dbpath) as db:
+            db.execute('CREATE TABLE IF NOT EXISTS login_codes (id TEXT PRIMARY KEY, email TEXT, employee_id TEXT, digest TEXT, expires REAL, attempts INTEGER DEFAULT 0, consumed INTEGER DEFAULT 0, owner TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS login_requests (email_hash TEXT, ip_hash TEXT, at REAL)')
     def digest(value):return hmac.new(app.secret_key.encode(),value.encode(),hashlib.sha256).hexdigest()
     @app.get('/login')
     def login():return render_template('login.html',stage='email')
@@ -40,7 +43,7 @@ def register_email_auth(app,bamboo):
         if len(email)>254 or '@' not in email or any(c in email for c in '\r\n'):return render_template('login.html',stage='email',error='Enter a valid work email address.'),400
         now=time.time();email_hash=digest(email);ip_hash=digest(request.remote_addr or 'unknown')
         cid=secrets.token_urlsafe(32);owner=session.get('login_owner') or secrets.token_urlsafe(32)
-        with sqlite3.connect(dbpath) as db:
+        with connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE');db.execute('DELETE FROM login_requests WHERE at<?',(now-86400,));db.execute('DELETE FROM login_codes WHERE expires<?',(now-86400,))
             recent=db.execute('SELECT COUNT(*) FROM login_requests WHERE (email_hash=? AND at>?) OR (ip_hash=? AND at>?)',(email_hash,now-60,ip_hash,now-900)).fetchone()[0]
             ip_count=db.execute('SELECT COUNT(*) FROM login_requests WHERE ip_hash=? AND at>?',(ip_hash,now-900)).fetchone()[0]
@@ -59,24 +62,24 @@ def register_email_auth(app,bamboo):
         if is_master and not code:
             app.logger.error('Master owner verification is not configured; access denied.')
             user=None
-        with sqlite3.connect(dbpath) as db:
+        with connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE')
             if user:
                 if db.execute('SELECT 1 FROM access_blocks WHERE subject=? AND blocked=1',(user['sub'],)).fetchone():user=None
                 elif not is_master and db.execute("SELECT 1 FROM settings WHERE key='master_owner' AND value=?",(user['sub'],)).fetchone():user=None
             db.execute('INSERT INTO login_codes(id,email,employee_id,digest,expires,owner) VALUES(?,?,?,?,?,?)',(cid,email,user['bamboo_id'] if user else None,digest(cid+':'+code),now+600,owner))
-        session['login_challenge']=cid;session['login_owner']=owner
+        session['login_challenge']=cid;session['login_owner']=owner;session['db_generation']=session_generation(dbpath)
         if user and not is_master:
             try:app.config.get('EMAIL_CODE_SENDER',send_code)(email,code)
             except Exception:
-                with sqlite3.connect(dbpath) as db:db.execute('UPDATE login_codes SET consumed=1 WHERE id=?',(cid,))
+                with connect(dbpath) as db:db.execute('UPDATE login_codes SET consumed=1 WHERE id=?',(cid,))
                 app.logger.warning('Email verification delivery failed; challenge invalidated.')
         return render_template('login.html',stage='verify',message='Enter the configured master verification code.' if is_master else GENERIC)
     @app.post('/auth/email/verify')
     def verify_code():
         if app.config['DEMO']:abort(404)
         code=request.form.get('code','');cid=session.get('login_challenge','');owner=session.get('login_owner','');user=None;failure=None
-        with sqlite3.connect(dbpath) as db:
+        with connect(dbpath) as db:
             db.execute('BEGIN IMMEDIATE');row=db.execute('SELECT email,employee_id,digest,expires,attempts,consumed,owner FROM login_codes WHERE id=?',(cid,)).fetchone()
             valid=row and owner and hmac.compare_digest(row[6],owner) and not row[5] and row[3]>time.time() and row[4]<5
             if valid:
@@ -107,11 +110,12 @@ def register_email_auth(app,bamboo):
                                     db.execute("INSERT INTO settings VALUES('owners',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(sorted(owner_set)),))
                                     if not master:
                                         db.execute("INSERT INTO settings VALUES('master_owner',?)",(candidate['sub'],))
-                                        db.execute('INSERT INTO audit VALUES(datetime(\'now\'),?,?,?)',(candidate['sub'],'bootstrap_master_owner',candidate['sub']))
+                                        from datetime import datetime, timezone
+                                        db.execute('INSERT INTO audit VALUES(?,?,?,?)',(datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),candidate['sub'],'bootstrap_master_owner',candidate['sub']))
                             if not failure:
                                 user=candidate;access_version=access[1] if access else 0
                     db.execute('UPDATE login_codes SET consumed=1 WHERE id=?',(cid,))
         if not user:return render_template('login.html',stage='verify',error=failure or 'Code invalid, expired or unavailable. Request a new code if needed.'),400
-        session.clear();session['user']=user;session['verified_email']=user['email'];session['access_version']=access_version;app.session_interface.regenerate(session);session.permanent=True
+        session.clear();session['user']=user;session['verified_email']=user['email'];session['access_version']=access_version;session['db_generation']=session_generation(dbpath);app.session_interface.regenerate(session);session.permanent=True
         flash('Signed in successfully.','success')
         return redirect('/')

@@ -10,6 +10,7 @@ import pytest
 from dotenv import dotenv_values
 
 import startup_config
+from app.database import database_path
 from init_config import initialize_secrets
 
 
@@ -27,6 +28,15 @@ def test_sqlite_paths_and_remote_urls():
                   'mssql://host/db', 'sqlite:///:memory:', 'sqlite:///db?mode=ro'):
         with pytest.raises(ValueError):
             startup_config.sqlite_path(value)
+
+
+def test_database_path_accepts_sqlite_and_postgresql(tmp_path):
+    assert database_path('sqlite:///instance/shop.sqlite', tmp_path) == str(tmp_path / 'instance' / 'shop.sqlite')
+    url = 'postgresql://test:secret@localhost/shop'
+    assert database_path(url, tmp_path) == url
+    for value in ('mysql://localhost/shop', 'postgresql://missing-database', ':memory:'):
+        with pytest.raises(ValueError):
+            database_path(value, tmp_path)
 
 
 def test_secret_initialization_preserves_existing_and_removed_bootstrap(tmp_path):
@@ -153,6 +163,15 @@ def test_report_is_redacted_and_written_only_after_server_starts(tmp_path, monke
     monkeypatch.setattr(startup_config.subprocess, 'Popen', lambda *args, **kwargs: FailedProcess())
     assert startup_config.start_server(tmp_path, 5000) == 1
     assert (tmp_path / 'logs' / 'config-report.json').read_text(encoding='utf-8') == text
+
+
+@pytest.mark.parametrize('scheme', ['postgresql', 'mysql'])
+def test_remote_database_path_is_redacted(tmp_path, monkeypatch, clean_environment, scheme):
+    (tmp_path / '.env').write_text(f'DATABASE_PATH={scheme}://test:private-password@localhost/shop\n', encoding='utf-8')
+    startup_config.write_report(tmp_path)
+    text = (tmp_path / 'logs' / 'config-report.json').read_text(encoding='utf-8')
+    assert 'private-password' not in text
+    assert json.loads(text)['DATABASE_PATH'] == '[configured; hidden]'
 
 
 def test_real_server_writes_report_when_listening(tmp_path, monkeypatch, clean_environment):
