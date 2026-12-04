@@ -1,15 +1,36 @@
 """Durable sale-email jobs with per-recipient outcomes; web requests only queue work."""
-import json,os,uuid,time,threading
+import json,os,uuid,time,threading,sqlite3,re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from email.message import EmailMessage
 from flask import render_template
+import psycopg
+import pymysql
 from .domain import now,check_tenure
 from .email_auth import send_message
 from .invoice_email import error_code
 from .database import connect, external
 
 TERMINAL={'completed','partial','failed','skipped'}
+
+def worker_error_code(error):
+    if isinstance(error,pymysql.Error):
+        number=error.args[0] if error.args and isinstance(error.args[0],int) else None
+        if number==2003:
+            message=str(error).lower()
+            if 'certificate_verify_failed' in message or 'certificate verify failed' in message:return 'DATABASE_MYSQL_2003_TLS'
+            if 'getaddrinfo failed' in message or 'name or service not known' in message:return 'DATABASE_MYSQL_2003_DNS'
+            if 'timed out' in message:return 'DATABASE_MYSQL_2003_TIMEOUT'
+            if 'connection refused' in message:return 'DATABASE_MYSQL_2003_REFUSED'
+        return 'DATABASE_MYSQL_'+str(number) if number is not None else 'DATABASE_MYSQL_ERROR'
+    if isinstance(error,psycopg.Error):
+        state=error.sqlstate
+        return 'DATABASE_POSTGRES_'+state if state and re.fullmatch(r'[A-Z0-9]{5}',state) else 'DATABASE_POSTGRES_ERROR'
+    if isinstance(error,sqlite3.Error):
+        number=getattr(error,'sqlite_errorcode',None)
+        return 'DATABASE_SQLITE_'+str(number) if isinstance(number,int) else 'DATABASE_SQLITE_ERROR'
+    if isinstance(error,RuntimeError) and str(error)=='Could not acquire the MySQL/MariaDB write lock.':return 'DATABASE_WRITE_LOCK_UNAVAILABLE'
+    return 'UNEXPECTED_WORKER_ERROR'
 
 def initialize(app):
     if not external(app.config['DB']):
@@ -134,7 +155,7 @@ def start_worker(app):
             worked=False
             if activity.enter():
                 try:worked=process_next(app)
-                except Exception:app.logger.warning('Notification worker unavailable; queued jobs retained.')
+                except Exception as error:app.logger.warning('Notification worker unavailable [%s]; retrying in 3 seconds.',worker_error_code(error))
                 finally:activity.leave()
             time.sleep(.25 if worked else 3)
     threading.Thread(target=run,name='cbl-sale-email-worker',daemon=True).start()
