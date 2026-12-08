@@ -1,9 +1,10 @@
-import os, json, secrets, sqlite3
+import os, json, secrets
 from urllib.parse import urlencode, quote as urlquote
 from pathlib import Path
 import requests, msal
 from cryptography.fernet import Fernet
 from flask import request, session, redirect, abort, jsonify, flash
+from .database import connect
 
 def register(app,admin,root):
     cache_path=root/'instance/microsoft.cache.enc'
@@ -35,12 +36,12 @@ def register(app,admin,root):
         result=c.acquire_token_silent(os.environ['MICROSOFT_SCOPES'].split(),account=accounts[0]) if accounts else None
         if not result or 'access_token' not in result:return jsonify(error='Reconnect the Microsoft account.'),409
         save(cache,cipher)
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload,sync_status FROM orders WHERE id=?',(order_id,)).fetchone()
             if not r:abort(404)
             if json.loads(r[0]).get('deleted_at'):return jsonify(error='Deleted orders cannot be synced.'),409
             if r[1]!='pending':return jsonify(error='Sync is not pending. Check Excel before resolving uncertain attempts.'),409
-            order=json.loads(r[0]);db.execute('UPDATE orders SET sync_status="sending" WHERE id=?',(order_id,))
+            order=json.loads(r[0]);db.execute('UPDATE orders SET sync_status=? WHERE id=?',('sending',order_id))
         columns=json.loads((root/'data/graph_columns.json').read_text());rows=[]
         for index,line in enumerate(order['lines']):
             values={'OrderID':order['id'],'SaleID':order['sale_id'],'SaleName':order['sale_name'],'LineID':order['id']+'-'+str(index),'EmployeeName':order['employee']['name'],'EmployeeID':order['employee']['employee_id'],'Date':order['order_date'],'DistributionCenter':order['location'],'PickUpDay':order['pickup_date'],'MaterialDescription':line['description'],'MaterialCode':line['sku'],'Quantity':line['quantity'],'UOM':line['uom'],'UnitPrice':line['unit_price_cents']/100,'TotalPrice':line['total_cents']/100,'SubTotal':order['subtotal_cents']/100,'GrandTotal':order['total_cents']/100,'EmployeeSignature':order['employee_signature'],'Authorization':order['authorization'],'AuthorizationTimestamp':order['authorization_timestamp'],'PCOfficer':order['pc_officer'],'CustomerServiceRepresentative':order['customer_service_representative'],'SalesOrderNumber':order['sales_order_number'],'PayrollSchedule':json.dumps(order['payments']),'OrderStatus':order['order_status'],'PayrollStatus':order['payroll_status'],'PaymentMethod':order.get('payment_method','credit'),'CreditMonths':order.get('payment_terms',{}).get('credit_months',len(order['payments'])),'PaymentStatus':order.get('payment_status',order['payroll_status']),'MinimumTenureMonths':order.get('eligibility_snapshot',{}).get('minimum_tenure_months',0),'VerifiedHireDate':order.get('eligibility_snapshot',{}).get('hire_date') or ''}
@@ -57,5 +58,5 @@ def register(app,admin,root):
             else:return jsonify(error='Graph write failed; reconcile Excel before retrying.'),502
         except requests.RequestException:return jsonify(error='Connection failed; reconcile Excel before retrying.'),502
         finally:
-            with sqlite3.connect(app.config['DB']) as db:db.execute('UPDATE orders SET sync_status=? WHERE id=?',(status,order_id))
+            with connect(app.config['DB']) as db:db.execute('UPDATE orders SET sync_status=? WHERE id=?',(status,order_id))
         return jsonify(status=status)

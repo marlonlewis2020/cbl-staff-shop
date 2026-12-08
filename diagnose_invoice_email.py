@@ -2,14 +2,21 @@
 import argparse,json,os,sqlite3,sys
 from pathlib import Path
 from dotenv import load_dotenv
+from app.database import connect, database_path, postgres, mysql
 root=Path(__file__).resolve().parent;load_dotenv(root/'.env')
 parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('order_reference',help='Order UUID or CBL invoice reference');args=parser.parse_args()
 ref=args.order_reference.strip()
 if ref.upper().startswith('CBL-'):ref=ref[4:].lower()
-path=root/os.getenv('DATABASE_PATH','instance/orders.sqlite')
-if not path.exists():sys.exit('Database not found at DATABASE_PATH; no database was created.')
-with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as db:
-    row=db.execute('SELECT payload FROM orders WHERE id=?',(ref,)).fetchone()
+path=database_path(os.getenv('DATABASE_PATH','instance/orders.sqlite'),root)
+if postgres(path) or mysql(path):
+    with connect(path) as db:
+        db.execute('SET TRANSACTION READ ONLY')
+        row=db.execute('SELECT payload FROM orders WHERE id=?',(ref,)).fetchone()
+else:
+    path=Path(path)
+    if not path.exists():sys.exit('Database not found at DATABASE_PATH; no database was created.')
+    with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as db:
+        row=db.execute('SELECT payload FROM orders WHERE id=?',(ref,)).fetchone()
 if not row:sys.exit('Order not found. Use its full reference from My orders or the dashboard.')
 order=json.loads(row[0]);print('Order found: yes');print('Employee email recorded:',bool(order.get('employee',{}).get('email')))
 print('Company logo present:',(root/'app/static/logo.png').is_file())

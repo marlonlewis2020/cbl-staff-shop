@@ -5,36 +5,128 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 ## Included
 
 - 202 products from the supplied workbook's **New Price List**. The order form's lookup formulas use this tab, not the older Price LIst tab.
-- Case and Bottle prices follow the form's actual lookup columns. Bottle ordering is available only where the source supplies a numeric bottle price (49 products). Prices use integer cents and include the source's tax/deposit treatment; no extra GCT is added.
+- Pack and Bottle prices follow the form's case and bottle lookup columns. Bottle ordering is available only where the source supplies a numeric bottle price (49 products). Prices use integer cents and include the source's tax/deposit treatment; no extra GCT is added.
 - 72 products now use images extracted from the supplied PCJ Product Portfolio 2026, bundled locally with PDF page references. Eight additional products retain online-sourced photos. Remaining products have labeled placeholders. Some portfolio images show a clearly labeled flavour/size range where individual bottles overlap in the original. Remote photos fall back gracefully if unavailable. Admins can replace every image URL and edit prices/descriptions/categories/units or add/remove products. See docs/image_sources.json. Obtain approved brand assets before public release.
+- Admins can enter a new or existing family, category, product group, flavour and size/pack on the product form. Use **Add another flavour** to save multiple variants at once, including when editing an existing product. Each needs its own material code and Pack and/or Bottle prices; variants with the same category, family and group name appear together in the shop. Existing catalogue names still provide inferred family and flavour values until edited. Existing Case prices are shown as Pack; if both prices exist, Pack takes precedence. Historical order snapshots remain unchanged.
+- The Administration page switches between **Sales** and **Products**. Under Products, download the Excel catalogue, edit it and upload the `.xlsx` file for bulk changes. The workbook includes inactive products and columns for material code, description, category, family, product group, flavour, size/pack, units per pack, Pack/Bottle prices in JMD, image details and **Inactive** (Yes or No). Material codes identify products: a new code creates a product, while an existing code updates it. Supply a description, category, at least one positive price and an inactive status for new rows; keep material codes as text. Set Inactive to Yes to hide a product or No to reactivate it. Deleting a row or leaving it unchanged does not update or deactivate that product. Keep the hidden original column for existing rows; it is required to detect unchanged rows and reject edits that conflict with newer catalogue changes. Copying a row to create a new material code is supported. Download a fresh workbook after a conflict. The whole upload is validated before any changes are saved; errors identify the row. Formulas are not accepted. Files are limited to 5 MB and 5,000 product rows.
 - Email verification-code sign-in backed by live BambooHR API-key eligibility checks.
-- First-run admin setup restricted to **Marlon Lewis, marlonl@cbljm.co**, with a verified code delivered to the BambooHR work email, an active/permanent employee record in the configured company, and a private setup token. No demo or other employee can run bootstrap. At least one admin must be selected. The first admin list is saved transactionally and cannot be overwritten through setup.
+- When a session ends, protected pages return the user to the home page with a sign-in notice; API requests retain an unauthorized response.
+- The configured master owner signs in using `MASTER_EMAIL` and `MASTER_VERIFICATION_CODE` and must match an active BambooHR employee. The master cannot be removed or blocked. Owners can manage administrators and other owners (maximum three owners including the master); owners and admins can block or unblock employees and admins. Blocking invalidates existing sessions.
 - Configurable sales: enabled flag, opening/closing timestamps, pickup date, included products, per-employee maximum spend, distinct products, total quantity and optional product-specific quantity/cost limits. Set a dollar limit, a quantity limit or both. A zero dollar limit means no dollar cap; at least one sale-level limit must remain set. All limits accumulate across an employee's orders in a sale. Closing time is exclusive. Server-side rules apply even if a page stays open past closing.
 - Server-calculated checkout, signed review token, recorded deduction authorization, protected order history and idempotent submissions.
+<<<<<<< HEAD
 - A mandatory employee declaration appears before site access, including the requested appeal-waiver disclaimer. Each point must be acknowledged for the browser session; signing out clears it. This session acknowledgement is not a permanent signed acceptance record. Obtain legal and HR review of the declaration and waiver before rollout.
+=======
+- The Shop offers a collapsed, expandable product-family filter. A separate My orders page provides order history, invoices, pickup reporting and deletion.
+- Basket edits are checked against sale limits and earlier orders before they are accepted; limits are rechecked when submitting an order.
+>>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
 - Separate employee pickup report and admin collection confirmation linked to a signed pickup sheet reference. Pickup never marks payroll paid.
-- Admin dashboard filtered by sale and distribution centre. Download Excel with Orders, Order Items, Payroll Schedule and a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
-- Local transactional SQLite order store, audit records and delegated Microsoft Graph Excel append connector.
+- Unified admin Reports page with dashboard, sales history, shared filters and Excel downloads for orders, payment terms, and pickup, sorted by distribution centre and employee. A separate export includes a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
+- Transactional SQLite, PostgreSQL, MySQL or MariaDB order store, audit records and delegated Microsoft Graph Excel append connector.
 
 ## Start locally
 
 On Windows, run `Start_CBL_Shop.bat`. It creates `.env` from `.env.example` if
 needed, installs dependencies, and guides you through missing settings. Existing
-environment and `.env` values are retained. The database prompt defaults to the
-configured `DATABASE_PATH` (normally `instance/orders.sqlite`); enter a SQLite
-path or a URL such as `sqlite:///instance/orders.sqlite` to choose another file.
+environment and `.env` values are retained. When using SQLite, the database prompt
+defaults to the configured `DATABASE_PATH` (normally `instance/orders.sqlite`);
+enter a SQLite path or a URL such as `sqlite:///instance/orders.sqlite` to choose
+another file. A configured PostgreSQL, MySQL or MariaDB URL is used without displaying it.
 Missing SQLite tables and the initial catalogue are created without deleting
 existing records. An incompatible existing table stops startup; back up the
 database and obtain migration guidance rather than deleting it. Choosing a new
 file does not copy orders or other data from the old database.
 
-Only SQLite is currently supported. MySQL, PostgreSQL and SQL Server URLs are
-not accepted; their support is deferred. For live mode, set `APP_MODE=live` in
+`DATABASE_PATH` can instead contain a `postgresql://`, `postgres://`, or
+`mysql://` connection URL. Set it privately in `.env` or the deployment environment; never put a
+password in source control or command history. For remote databases, configure
+verified TLS according to the provider's instructions. For live mode, set `APP_MODE=live` in
 `.env` before starting and follow the BambooHR and SMTP prompts. The optional
 Microsoft integration and public HTTPS URL can also be configured in the
 wizard. Existing settings, including defaults in `.env`, are not re-prompted;
-edit `.env` to change them. The wizard checks the local configuration and
-schema, but does not verify external credentials or connections.
+edit `.env` to change them. The wizard checks the database schema and, for
+PostgreSQL, MySQL or MariaDB, the connection; it does not verify other external credentials.
+
+The app automatically creates the `cbl_shop` PostgreSQL schema on first start
+using `postgresql_schema.sql`; alternatively, run that file first on a database
+where `cbl_shop` does not already exist. Existing incompatible schemas stop
+startup without being overwritten. The connecting database role needs permission
+to create the schema on first start and to read and write its tables afterward.
+The schema revokes public access; grant only the needed database role access and
+do not expose it through Supabase's Data API without appropriate permissions
+and row-level security.
+
+PostgreSQL does not have SQLite's implicit `rowid`. The orders and notification
+jobs tables therefore have an explicit identity `rowid` for their existing
+insertion-order queries. A future data migration must copy their SQLite rowids
+and advance the identity sequences before adding new records. PostgreSQL primary
+keys cannot contain nulls, unlike some SQLite primary keys; check the source
+before migration. SQLite REAL timestamps use double precision in this schema to
+preserve their range and precision. Selecting a PostgreSQL URL does not copy the
+existing SQLite data: a fresh database is initialized with the default catalogue.
+To move existing data, take a compatible SQLite backup, use a maintenance window,
+start the PostgreSQL-backed app and sign in as its initial master owner, then
+restore the backup using the owner controls described below. Restoring replaces
+that initial owner with the backed-up access assignments. Verify the restored
+data and sign in as an owner from the backup before switching users over.
+
+### MySQL/MariaDB configuration and SQLite migration
+
+MySQL 8.0.23 or later and MariaDB 11.8 or later are supported. Create a dedicated empty
+database, and set `DATABASE_PATH` privately in `.env` or the deployment
+environment to `mysql://USER:PASSWORD@HOST:3306/DATABASE` for either server. URL-encode special
+characters in the username, password and database name. Query parameters are not
+supported. Remote connections require TLS with certificate and hostname
+verification using system trusted CAs. If the provider supplies a separate CA,
+set `MYSQL_SSL_CA` to its certificate file. Loopback connections are intended
+for local development. The database user needs table creation and read/write
+permissions, and the ability to use MySQL/MariaDB named locks. Do not share shop tables
+with other applications or bypass the app's locking protocol.
+Each app process reuses up to eight MySQL/MariaDB connections, releasing
+transaction locks between uses, so idle notification polling does not open a
+new connection every three seconds. Database socket reads and writes time out
+after 60 seconds. The provider's connection quota is shared
+with other processes and clients; restarts, traffic spikes and dropped
+connections can still consume it. If the quota is already exhausted, wait for
+the provider to reset it or ask the provider to raise it.
+
+On first start the app creates the tables from `mysql_schema.sql` in the
+selected database and seeds the catalogue. Existing incompatible or partial
+shop schemas stop startup. DDL is not transactional in MySQL or MariaDB: if first-time
+creation is interrupted, have a database administrator inspect and repair the
+partial schema before restarting. No existing data is copied automatically.
+Indexed identifiers are limited to 255 characters, and null primary keys from
+SQLite cannot be imported.
+
+To migrate an existing compatible SQLite database using SQL:
+
+1. Schedule a maintenance window, stop all application instances and workers,
+   and securely back up both databases. Do not switch users until verification.
+2. Create an empty, dedicated MySQL or MariaDB database. In a database client, select that
+   database and run `mysql_schema.sql` **before** starting the app.
+3. Generate a data script outside the repository, using an existing SQLite
+   database or compatible backup. For example, from the project folder on
+   Windows, after creating a secure `C:\secure` directory:
+
+   ```powershell
+   .\.venv\Scripts\python.exe .\export_sqlite_to_mysql.py --sqlite .\instance\orders.sqlite --output C:\secure\shop-migration.sql
+   ```
+
+4. Import that script into the same empty tables using a client configured
+   to stop on the first error; do not use a force/continue-on-error option. The
+   inserts are transactional. On any failure, roll back and investigate before
+   retrying. Do not import into an app-seeded or populated database.
+5. Configure `DATABASE_PATH`, start the app, and verify sales, orders, products,
+   owners and reports before switching users. The import preserves order and
+   notification ordering, invalidates existing sessions and login codes,
+   revokes pickup links and cancels pending notifications. Reconcile external
+   payments, emails and SharePoint data separately.
+
+The export contains sensitive employee and business data. Protect its directory
+and access permissions, never commit it, and securely remove it when no longer
+needed. The exporter refuses to overwrite an existing file or save inside the
+repository. Alternatively, an owner can restore a compatible SQLite backup
+into an initialized MySQL- or MariaDB-backed app as described below.
 
 Once Flask is listening, `logs/config-report.json` records the last successfully
 started configuration. Secrets are marked as configured but never included;
@@ -53,33 +145,42 @@ python init_config.py
 flask --app wsgi run
 ```
 
-Open http://localhost:5000. The included `.env` and `.env.example` contain blank credentials. `init_config.py` generates missing session, encryption and bootstrap secrets without displaying them. Read BOOTSTRAP_TOKEN privately from .env when needed. Do not commit it.
+Open http://localhost:5000. `.env.example` contains blank credentials. `init_config.py` generates missing session and encryption secrets without displaying them. Keep `.env` private and never commit credentials.
 
-Demo mode previews the employee sign-in and catalogue. It intentionally cannot bootstrap admins or place orders before real administrator setup. There is no default admin account, password or automatic sale window.
+Demo mode previews the employee sign-in and catalogue. It cannot initialize the master owner or place orders before real owner setup. There is no default master account, code or automatic sale window.
 
 ## Configure BambooHR, email delivery and first setup
 
 1. Set `BAMBOOHR_COMPANY_DOMAIN` and `BAMBOOHR_API_KEY` in .env. BambooHR client ID, client secret, OAuth callback and company ID are no longer required. The key is used only on the backend with HTTP Basic authentication (key as username, `x` as password).
-2. Give the API-key owner access to the employee directory and the employee fields `firstName`, `lastName`, `workEmail`, `employeeNumber`, `status`, `hireDate`, `location`, and the field that identifies permanent employment. Confirm the actual permanent-employment field alias and values in your company using BambooHR field metadata. Configure `BAMBOOHR_PERMANENT_FIELD` and `BAMBOOHR_PERMANENT_VALUES`; defaults are `employmentHistoryStatus` and `Permanent`, which require validation against your tenant. Do not treat Full-Time as equivalent to Permanent unless your approved field semantics establish that. Missing eligibility fields fail closed.
+2. Give the API-key owner access to the employee directory and fields `firstName`, `lastName`, `workEmail`, `employeeNumber`, `status`, `hireDate` and `location`. Missing active status or work email fails closed.
 3. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`starttls` on port 587, or `ssl` on port 465 as supported by your provider), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`. Use your approved transactional SMTP account. Microsoft Graph credentials do not automatically configure email delivery. These SMTP settings are separate from Graph's Excel connection.
-4. Run `python init_config.py` to generate missing application, encryption and one-time setup secrets. Set `APP_MODE=live`. Use HTTPS and `SESSION_COOKIE_SECURE=true` in deployment.
-5. Employees open /login and enter their work email. The backend finds exactly one matching directory record, reads its current employee record using the API key and checks active/permanent eligibility. The code is sent only to the work email returned by that record. Unrecognized addresses receive the same generic response, with no code email. No user-entered address can override the BambooHR delivery address.
-6. Codes expire after 10 minutes, are browser-session-bound and single use, and allow five attempts. Requests have a 60-second per-email cooldown, five requests per email/hour and ten per source IP/15 minutes. Only an HMAC digest is stored; codes are not logged or returned by the live app. New requests revoke previous codes for the address. Configure a trusted reverse-proxy/rate-limit setup before rollout: `request.remote_addr` must represent the appropriate client boundary without trusting arbitrary forwarded headers.
-7. Eligibility and work email are rechecked when a correct code is submitted. Every protected request reads the current employee record again; inactive, non-permanent or changed-email users lose access. BambooHR API failures deny access rather than fall back to a stale roster. This draft directory lookup covers published employees only; employees hidden from the directory cannot sign in until the adapter is extended using an approved roster API. An absent directory entry is not proof that no employee exists.
-8. Marlon Lewis requests a code for **marlonl@cbljm.co**, verifies it, opens /setup and enters `BOOTSTRAP_TOKEN`. His current BambooHR first/last name must match Marlon Lewis. At least one eligible administrator must be selected. Other employees and demo users cannot complete bootstrap even with the token. Include Marlon if he should retain admin privileges.
-9. After setup, remove `BOOTSTRAP_TOKEN` from .env. Admin assignments are stored in the database. Assignment recovery requires controlled database administration; do not delete the database, which also stores orders and audit records.
+   If the sale notification worker repeatedly logs `Notification worker unavailable`, it normally retries every three seconds. For `DATABASE_MYSQL_1226` (provider account resource limit), it retries every five minutes; check the provider's quota and wait for it to reset. The bracketed diagnostic code identifies the failure without exposing the connection URL: `DATABASE_MYSQL_1045` indicates rejected database credentials or host access; `DATABASE_MYSQL_2003_TLS`, `_DNS`, `_TIMEOUT`, and `_REFUSED` indicate certificate, name resolution, network timeout, or connection-refused problems. Check the deployment's own database configuration and network access. Other database codes identify the database driver error; `UNEXPECTED_WORKER_ERROR` needs application support. Check notification job status before retrying or resending, since some jobs may already have been claimed.
+4. Run `python init_config.py` to generate missing application and encryption secrets. Set `APP_MODE=live`, `MASTER_EMAIL` to the master's BambooHR work email, and `MASTER_VERIFICATION_CODE` to a long, unique secret. Store the code securely; it is a reusable credential, unlike employee email codes. Use HTTPS and `SESSION_COOKIE_SECURE=true` in deployment.
+5. Employees open /login and enter their work email. The backend finds exactly one matching directory record, reads its current employee record using the API key and checks active eligibility. The code is sent only to the work email returned by that record. Unrecognized addresses receive the same generic response, with no code email. No user-entered address can override the BambooHR delivery address. The configured master uses the master code instead of an emailed code.
+6. Verification challenges expire after 10 minutes, are browser-session-bound and single use, and allow five attempts. Employee email codes are single use; the master code remains reusable. Requests have a 60-second per-email cooldown, five requests per email/hour and ten per source IP/15 minutes. Only an HMAC digest is stored; codes are not logged or returned by the live app. New requests revoke previous challenges for the address. Configure a trusted reverse-proxy/rate-limit setup before rollout: `request.remote_addr` must represent the appropriate client boundary without trusting arbitrary forwarded headers.
+7. Eligibility and work email are rechecked when a correct code is submitted. Every protected request reads the current employee record again; inactive or changed-email users lose access. BambooHR API failures deny access rather than fall back to a stale roster. This draft directory lookup covers published employees only; employees hidden from the directory cannot sign in until the adapter is extended using an approved roster API. An absent directory entry is not proof that no employee exists.
+8. The master signs in using the configured email and master code. The first successful sign-in records the master owner and retains existing administrator assignments. Use **Employee access** to manage roles and blocks; the list is alphabetical and can be filtered by role, block status or employee, or searched by name or email. Removing an admin or another owner makes them an employee; removing an owner also removes any admin assignment. Owners cannot block or remove the master.
+9. The master identity is bound to the BambooHR employee record on first sign-in. Changing `MASTER_EMAIL` to a different employee does not transfer ownership; resolve any necessary recovery through controlled database administration. The master still loses access if inactive or unverifiable. Never delete the database, which also stores orders and audit records.
 10. In /admin create the sale and set its terms. Enable `LIVE_ORDERS_ENABLED=true` only after review. Upgrading a previously configured OAuth draft requires mapping saved admin subject IDs to `bamboo:<company-domain>:<internal-employee-id>` with controlled database maintenance, and rotating SECRET_KEY to invalidate old sessions. No old OAuth session is accepted as email verification.
 
 ## Source purchase rules and unresolved details
 
-The source form specifies permanent employees only, a JMD 50,000 limit subject to approval, and collection between 9 AM and 4 PM. Orders at or below JMD 5,000 are recovered in January 2027. Larger orders are recovered January–April 2027. Configure these defaults in your first sale; the form pre-fills them.
+The source form specifies permanent employees only, but the current shop policy allows all active employees. It also specifies a JMD 50,000 limit subject to approval and collection between 9 AM and 4 PM. Orders at or below JMD 5,000 are recovered in January 2027. Larger orders are recovered January–April 2027. Configure these defaults in your first sale; the form pre-fills them.
 
 **Equal allocation over January–April is a draft assumption**, because the source does not define installment amounts. Remainder cents are allocated to earlier installments. Review that rule with Payroll. Deduction consent is electronic checkbox authorization; the pickup sheet separately requires a physical signature.
 
+At checkout, credit orders use the employee's authenticated name in the personal-use, no-resale and payroll/final-emoluments declaration. COD orders use the personal-use and no-resale commitment with their COD payment agreement instead of payroll authorization. The reviewed declaration is saved with each order; existing order snapshots are not changed.
+
 The uploaded filename says December 2026, while the form heading says December 2025. The conditions refer to December 2026 and January–April 2027. Order deadline and pickup dates are blank in the source and are not invented here. Confirm dates, pricing and the source heading before enabling the sale. Existing sample quantities in the workbook are not imported as real purchases.
 
+<<<<<<< HEAD
 One quantity unit means one ordered case or one bottle. Distinct-product limits count SKU, so different units of the same SKU count as one product. Per-product quantity caps also combine ordered cases/bottles as units; they do not convert cases into bottle equivalents. Set sale rules accordingly. Order limit is cumulative per employee per sale.
 Multiple orders are permitted while their combined totals remain within the sale's limits. Unprocessed deleted orders release their allowance; deleted orders requiring reconciliation continue to count.
+=======
+One quantity unit means one ordered pack or bottle. Distinct-product limits count SKU, so different units of the same SKU count as one product. Per-product quantity caps combine ordered packs and bottles as units; they do not convert packs into bottle equivalents. Set sale rules accordingly. Order limit is cumulative per employee per sale.
+
+Admins can disable individual collection locations in each sale's settings. Existing sales allow every location by default, and existing orders retain their chosen location. Employees can select only locations enabled for that sale; availability is checked again on submission. If all locations are disabled, new orders cannot be submitted until an admin re-enables one.
+>>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
 
 ## Configure Microsoft 365 / SharePoint Excel
 
@@ -95,13 +196,35 @@ Graph line exports repeat order subtotal/grand total on every line. Deduplicate 
 
 ## Pickup and reporting
 
-Employees use My orders → I picked up this order. This records a timestamp and sets employee-reported status. An admin uses /admin/dashboard → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same dashboard allows P&C officer, customer service representative and sales order number to be recorded.
+Employees use My orders → I picked up this order. This records a timestamp and sets employee-reported status. An admin uses /admin/reports → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same page allows P&C officer, customer service representative and sales order number to be recorded.
+
+The dashboard counts distinct employees overall and per pickup location, and shows popular items per sale by location or department (including ties). Its Jamaica map shows parish outlines; pickup markers are approximate, spread apart where necessary, and are not addresses. Hover, focus or tap a map marker or monthly chart point for the corresponding table values. Balances and the monthly department chart use active orders only; deleted orders requiring reconciliation are excluded, not assumed settled. Other order totals follow the selected order-status filter.
+
+The local parish map is derived from the [geoBoundaries Jamaica ADM1 dataset](https://www.geoboundaries.org/api/current/gbOpen/JAM/ADM1/), based on OpenStreetMap contributors and Wambacher (2011). The source geometry was simplified, projected and converted to SVG; this adapted map is shared under [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/). OpenStreetMap data is also subject to its [copyright and license terms](https://www.openstreetmap.org/copyright). The [specific source geometry](https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/JAM/ADM1/geoBoundaries-JAM-ADM1_simplified.geojson) is hosted by geoBoundaries.
+
+Admins can record payroll deductions on each credit order using the actual deduction date, amount and an order-unique reference. This is a manual record, not a payroll-system transaction. Duplicate references and amounts above the remaining recorded balance are rejected. Incorrect entries can be voided with a reason; the original entry, actor and correction remain visible and audited, and voids correct all historical months. Deleting an order with recorded deductions flags it for reconciliation; deletion does not reverse payments. COD receipts continue to be recorded separately.
+
+Recorded balances are order value minus payroll deductions and COD receipts recorded in the shop. They are **not verified payroll balances**: scheduled installments are not payments, and historical or other unrecorded deductions can make the displayed balance higher than the amount actually owed. Ensure past deductions are recorded and reconcile externally before acting on the figures.
+
+New live orders attempt to snapshot BambooHR's current `department` field. Give the API-key owner access to that field. If it is unavailable or the lookup fails, the order is still accepted, the failure is logged and the employee is notified; the dashboard groups it under Unknown. Existing orders without a department remain Unknown and are not backfilled.
 
 Filter by sale/location before Download Excel + pickup sign-off. The workbook contains all matching orders and their line details. Print Pickup Sign-off in landscape A3, with repeated headers. Signature cells remain blank for actual employee signatures. Excel exports are admin-only, and cell text is escaped against spreadsheet formula injection.
 
+The admin Reports page combines the dashboard and sales history, including closed or disabled sales with no orders, and shows each employee's ordered items and quantities alongside order actions. Its shared sale, location and order-status filters apply to the dashboard, order list and downloads; the default is all orders, including deleted orders. Pickup items remain active-only regardless of status. The order and payment exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule. Existing /admin/dashboard links redirect to Reports and retain their filters.
+
+The separate Pickup items report and Excel download show non-deleted orders, including already collected orders. They combine quantities for matching material code, item description and order unit across each employee's orders at a location, sorted by location and employee. Filter by sale and location to prepare a particular pickup; different variants and units remain separate.
+
+## Database backup and restore
+
+Owners can download a SQLite-format backup or restore a compatible backup from Employee access. For SQLite this covers the whole database; for PostgreSQL it covers the shop's tables in `cbl_shop`, and for MySQL/MariaDB it covers the shop's tables in the selected database, not other database objects. These files contain sensitive employee and business data; protect them and keep copies outside the server. The backup contains the shop data only, not environment settings, sessions, Microsoft credentials, uploaded files or external systems. The download and upload limit is 256 MiB, and restores require a backup with the same database schema as the running app. PostgreSQL, MySQL and MariaDB restores accept compatible SQLite backups and preserve order and notification ordering.
+
+Restore replaces all current shop records, including owners, administrators, sales, orders and audit history. Download and securely store a current backup first. Plan a maintenance window, use one application process and ensure no external process is accessing the database. The app rejects restores while another request or its notification worker is active, and rejects new requests during restore. This guard is process-local: stop other app instances, workers and database clients before restoring. After restore, all existing sessions and login challenges are invalidated, pickup response links are revoked, and queued or processing notifications are cancelled to avoid replaying emails. The restore is recorded in the restored audit log. Reconcile payments, emails and SharePoint data separately; restoring the database does not reverse those external actions.
+
+Backups do not make Render's filesystem persistent. Configure persistent storage as described below, and do not rely on an on-server copy as the only backup.
+
 ## Files
 
-- app/__init__.py — routes, first-run setup, catalog/sale management, orders, restrictions, collection and dashboard.
+- app/__init__.py — routes, access management, catalog/sale management, orders, restrictions, collection and dashboard.
 - app/domain.py — pricing, locations, installment allocation.
 - app/integrations.py — BambooHR and Microsoft delegated connections, initial Graph append.
 - app/reporting.py — styled Excel reports and collection signature sheet.
@@ -125,7 +248,7 @@ For credit, choose the first payroll month and a duration from **1 to 6 consecut
 
 COD creates an agreement to pay the full amount on delivery/collection. It creates **no payroll schedule** and marks payroll as not applicable. The dashboard can record COD receipt with a receipt reference; this is a staff confirmation, not an online payment transaction. Employee pickup reports and admin collection confirmation do not automatically mark COD paid.
 
-Eligibility can require **all tenures (0 months)** or a minimum number of completed months (the UI offers 1–60 months; the validated API supports 0–1200). The API-key owner must be able to read BambooHR `hireDate` for restricted sales. A missing, invalid or future hire date blocks a tenure-restricted purchase. Tenure is evaluated on the order date in Jamaica time and rechecked on submission. Month-end anniversaries use the final day of the shorter month: January 31 reaches one month on February 28 (or 29). Existing active/permanent employee requirements still apply. Tenure never comes from employee-entered form data.
+Eligibility can require **all tenures (0 months)** or a minimum number of completed months (the UI offers 1–60 months; the validated API supports 0–1200). The API-key owner must be able to read BambooHR `hireDate` for restricted sales. A missing, invalid or future hire date blocks a tenure-restricted purchase. Tenure is evaluated on the order date in Jamaica time and rechecked on submission. Month-end anniversaries use the final day of the shorter month: January 31 reaches one month on February 28 (or 29). Active employee status still applies. Tenure never comes from employee-entered form data.
 
 Excel exports and pickup sheets now identify payment method, payment terms and collection payment receipt references. The Orders sheet also includes credit duration, minimum tenure and the verified hire-date snapshot. Fresh exports contain current COD receipt status. The Graph table schema has new payment/tenure columns; existing destination tables must be updated to match data/graph_columns.json before new appends. The initial-snapshot Graph limitation described above still applies.
 

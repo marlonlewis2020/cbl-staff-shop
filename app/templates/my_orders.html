@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel orders-panel">
+  <span class="eyebrow">Keep track</span>
+  <h1>My orders</h1>
+  <p>View your orders, invoices and collection status.</p>
+  <p><a class="button secondary" href="{{url_for('home')}}">Return to shop</a></p>
+  <div id="error" role="alert"></div>
+  <div class="view-options"><input id="showdeleted" type="checkbox"><label for="showdeleted">Include deleted orders</label></div>
+  <div id="history" aria-live="polite"></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/my-orders.js?v=20261203"></script>{% endblock %}

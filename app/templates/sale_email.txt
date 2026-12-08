@@ -7,12 +7,12 @@ Sale closes: {{sale.closes_at}}
 Pickup date: {{sale.pickup_date or 'To be confirmed'}}
 {% if admin_notice %}Sale status: {{'Enabled' if sale.enabled else 'Disabled / draft'}}
 {% endif %}Maximum spend per employee: {{'JMD {:,.2f}'.format(sale.max_spend_cents/100) if sale.max_spend_cents else 'No dollar cap'}}
-Maximum quantity: {{sale.max_total_quantity or 'Unrestricted'}} cases/bottles ordered
+Maximum quantity: {{sale.max_total_quantity or 'Unrestricted'}} packs/bottles ordered
 Maximum different products: {{sale.max_distinct_products or 'Unrestricted'}}
 Products: {% if sale.get('product_selection_mode')=='categories' %}{{sale.selected_categories|join(', ')}}{% elif sale.allowed_skus %}{{sale.allowed_skus|length}} selected products{% else %}All active products{% endif %}
 Payment: {% if sale.get('payment_selection','enforced')=='employee_choice' %}Employee choice: {{sale.get('payment_methods',['credit'])|join(' / ')|replace('credit','Salary deduction')|replace('cod','COD')}}{% else %}Required: {{'COD' if sale.get('enforced_payment_method')=='cod' else 'Salary deduction'}}{% endif %}
 {% if 'credit' in sale.get('payment_methods',['credit']) %}Salary deduction: {{sale.payroll_months|length}} month(s), starting {{sale.payroll_months[0]}}.{% if sale.single_payment_threshold_cents %} Orders up to JMD {{'{:,.2f}'.format(sale.single_payment_threshold_cents/100)}} use one deduction.{% endif %}
-{% endif %}Minimum tenure: {{sale.get('minimum_tenure_months',0)}} completed month(s); active Full-Time employment required.
+{% endif %}Minimum tenure: {{sale.get('minimum_tenure_months',0)}} completed month(s); active employment required.
 
 {% if shop_url %}Open the staff shop: {{shop_url}}{% else %}Open the CBL Staff Shop to view the sale and place an order.{% endif %}
 {% if not admin_notice %}You will verify your work email before ordering. Eligibility is checked again when you submit. Orders are subject to availability and the configured sale rules.{% endif %}

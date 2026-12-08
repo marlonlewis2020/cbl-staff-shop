@@ -36,21 +36,22 @@ class BambooHR:
         try:return r.json()
         except ValueError:raise BambooHRRequestError('BAMBOOHR_INVALID_JSON') from None
     def directory(self):return self.get('/employees/directory').get('employees',[])
+    def department(self,employee_id):
+        record=self.get('/employees/'+quote(str(employee_id),safe=''),fields='department',onlyCurrent='true')
+        if not isinstance(record,dict):raise BambooHRRequestError('BAMBOOHR_INVALID_RESPONSE')
+        value=record.get('department')
+        return value.strip() if isinstance(value,str) and value.strip() else None
     def employee(self,employee_id):
-        field=os.getenv('BAMBOOHR_PERMANENT_FIELD','employmentHistoryStatus')
-        fields=list(dict.fromkeys(['firstName','lastName','workEmail','employeeNumber','status','hireDate','location',field]))
+        fields=['firstName','lastName','workEmail','employeeNumber','status','hireDate','location']
         record=self.get('/employees/'+quote(str(employee_id),safe=''),fields=','.join(fields),onlyCurrent='true')
-        permanent={x.strip().casefold() for x in os.getenv('BAMBOOHR_PERMANENT_VALUES','Permanent').split(',') if x.strip()}
         if not record.get('status'):raise EligibilityError('ACTIVE_STATUS_UNAVAILABLE','Active status is missing or not readable by the API-key owner.')
         if str(record['status']).strip().casefold()!='active':raise EligibilityError('EMPLOYEE_NOT_ACTIVE','Employee is not Active.')
-        if not record.get(field):raise EligibilityError('PERMANENT_FIELD_UNAVAILABLE','Permanent employment field is missing, blank or not readable. Confirm the field alias and API permissions.')
-        if str(record[field]).strip().casefold() not in permanent:raise EligibilityError('PERMANENT_VALUE_MISMATCH','Employment value does not match the configured permanent values.')
         email=str(record.get('workEmail') or '').strip().lower()
         if '@' not in email:raise EligibilityError('WORK_EMAIL_UNAVAILABLE','A valid BambooHR work email is required.')
         name=' '.join(str(record.get(k) or '').strip() for k in ['firstName','lastName']).strip()
         if not name:raise EligibilityError('EMPLOYEE_NAME_UNAVAILABLE','Employee name is missing.')
         domain=os.environ['BAMBOOHR_COMPANY_DOMAIN']
-        return dict(sub=f'bamboo:{domain}:{record["id"]}',bamboo_id=str(record['id']),email=email,name=name,employee_id=str(record.get('employeeNumber') or record['id']),location=record.get('location') or '',hire_date=record.get('hireDate'),active=True,permanent=True)
+        return dict(sub=f'bamboo:{domain}:{record["id"]}',bamboo_id=str(record['id']),email=email,name=name,employee_id=str(record.get('employeeNumber') or record['id']),location=record.get('location') or '',hire_date=record.get('hireDate'),active=True)
     def find_email(self,email):
         email=email.strip().lower();directory=self.directory()
         if directory and not any(x.get('workEmail') for x in directory):raise EligibilityError('DIRECTORY_EMAIL_UNAVAILABLE','The directory does not expose workEmail. Check company directory sharing and API-key access.')

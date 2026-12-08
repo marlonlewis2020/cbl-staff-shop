@@ -1,10 +1,11 @@
 """Invoice email delivery after the committed order; errors never discard orders."""
-import json,os,time,sqlite3,smtplib,ssl
+import json,os,time,smtplib,ssl
 from jinja2 import TemplateNotFound
 from email.message import EmailMessage
 from flask import render_template
 from .domain import now
 from .email_auth import send_message
+from .database import connect
 
 class InvoiceEmailError(RuntimeError):
     def __init__(self,code):
@@ -68,7 +69,7 @@ def send_invoice(order):
     except Exception as error:raise InvoiceEmailError(error_code(error,'smtp')) from None
 
 def deliver_invoice(app,order_id,automatic=False):
-    with sqlite3.connect(app.config['DB']) as db:
+    with connect(app.config['DB']) as db:
         db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()
         if not r:raise ValueError('Order not found.')
         order=json.loads(r[0]);last=order.get('invoice_email_attempt_epoch',0)
@@ -82,7 +83,7 @@ def deliver_invoice(app,order_id,automatic=False):
     except Exception as error:
         failure=error_code(error);status='failed'
         app.logger.warning('Invoice email delivery failed [%s]; order remains saved. %s',failure,INVOICE_ERROR_HINTS.get(failure,''))
-    with sqlite3.connect(app.config['DB']) as db:
+    with connect(app.config['DB']) as db:
         db.execute('BEGIN IMMEDIATE');latest=json.loads(db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()[0])
         latest['invoice_email_status']=status
         latest['invoice_email_error_code']=failure

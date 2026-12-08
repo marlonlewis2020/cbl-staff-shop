@@ -1,5 +1,5 @@
 """Email pickup confirmations: scoped, expiring, single-use and never changed by GET."""
-import json,os,sqlite3,secrets,time
+import json,os,secrets,time
 from datetime import date,datetime
 from email.message import EmailMessage
 from urllib.parse import urlparse
@@ -7,9 +7,11 @@ from flask import request,render_template,redirect,url_for,abort,jsonify,flash
 from itsdangerous import URLSafeTimedSerializer,BadSignature
 from .domain import now
 from .email_auth import send_message
+from .database import connect, external
 
 def initialize(app):
-    with sqlite3.connect(app.config['DB']) as db:db.execute('CREATE TABLE IF NOT EXISTS pickup_response_tokens (id TEXT PRIMARY KEY,order_id TEXT,subject TEXT,email TEXT,bamboo_id TEXT,expires REAL,used_at TEXT,answer TEXT,revoked INTEGER DEFAULT 0)')
+    if not external(app.config['DB']):
+        with connect(app.config['DB']) as db:db.execute('CREATE TABLE IF NOT EXISTS pickup_response_tokens (id TEXT PRIMARY KEY,order_id TEXT,subject TEXT,email TEXT,bamboo_id TEXT,expires REAL,used_at TEXT,answer TEXT,revoked INTEGER DEFAULT 0)')
 
 def public_url():
     url=os.getenv('SHOP_PUBLIC_URL','').rstrip('/');parsed=urlparse(url)
@@ -17,7 +19,7 @@ def public_url():
     return url
 
 def pickup_recipients(app,sale):
-    with sqlite3.connect(app.config['DB']) as db:orders=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE campaign=?',(sale['id'],))]
+    with connect(app.config['DB']) as db:orders=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE campaign=?',(sale['id'],))]
     groups={};failed=0;recipients=[];bamboo=app.extensions['bamboohr']
     for order in orders:
         if not order.get('deleted_at'):groups.setdefault(order['employee']['sub'],[]).append(order)
@@ -41,7 +43,7 @@ def pickup_recipients(app,sale):
 def send_pickup_email(app,user,sale,kind,shop_url):
     base=public_url();signer=URLSafeTimedSerializer(app.secret_key,salt='pickup-email-response');items=[]
     hours=max(1,min(168,int(os.getenv('PICKUP_RESPONSE_TTL_HOURS','72'))))
-    with sqlite3.connect(app.config['DB']) as db:
+    with connect(app.config['DB']) as db:
         db.execute('BEGIN IMMEDIATE')
         for original in user['pickup_orders']:
             row=db.execute('SELECT payload FROM orders WHERE id=?',(original['id'],)).fetchone()
@@ -77,7 +79,7 @@ def register(app,admin):
         if app.config['DEMO']:return jsonify(error='Pickup reminder emails are disabled in demo mode.'),409
         try:public_url()
         except ValueError as error:return jsonify(error=str(error)),409
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload FROM sales WHERE id=?',(sale_id,)).fetchone()
             if not r:abort(404)
             sale=json.loads(r[0])
@@ -90,14 +92,14 @@ def register(app,admin):
         return jsonify(job_id=job_id,status='queued'),202
     @app.get('/pickup-response/<token>')
     def pickup_response(token):
-        with sqlite3.connect(app.config['DB']) as db:row,order=resolve(token,db)
+        with connect(app.config['DB']) as db:row,order=resolve(token,db)
         answer=request.args.get('answer','')
         return render_template('pickup_response.html',token=token,order=order,answer=answer if answer in ['yes','no'] else '',recorded=row[6] is not None,recorded_answer=row[7])
     @app.post('/pickup-response/<token>')
     def pickup_response_submit(token):
         answer=request.form.get('answer')
         if answer not in ['yes','no']:abort(400,description='Choose Collected or Not yet collected.')
-        with sqlite3.connect(app.config['DB']) as db:row,order=resolve(token,db)
+        with connect(app.config['DB']) as db:row,order=resolve(token,db)
         if row[6]:flash('Your response was already recorded.','info');return redirect(url_for('pickup_response',token=token))
         try:
             user=app.extensions['bamboohr'].employee(row[4])
@@ -107,7 +109,7 @@ def register(app,admin):
             from werkzeug.exceptions import HTTPException
             if isinstance(error,HTTPException):raise
             abort(503,description='Employee verification is temporarily unavailable. Your response was not saved; try again later.')
-        with sqlite3.connect(app.config['DB']) as db:
+        with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');row,order=resolve(token,db)
             if not row[6]:
                 stamp=now().isoformat();order.update(pickup_response_answer=answer,pickup_response_at=stamp,pickup_response_source='email')

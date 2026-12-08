@@ -1,0 +1,51 @@
+<section class="panel" style="margin-top:22px">
+  <h2 id="editheading">Add product</h2>
+  <p class="muted">Each flavour and size / pack needs its own material code. Add several flavours below and save them together.</p>
+  <form id="productform">
+    <label>Material code<input name="sku" required maxlength="40"></label>
+    <label>Description<input name="name" required maxlength="200"></label>
+    <label>Category<input name="category" required maxlength="50" list="productcategories"></label>
+    <datalist id="productcategories">{% for category in categories %}<option value="{{category}}">{% endfor %}</datalist>
+    <label>Family<input name="family" maxlength="100" list="productfamilies" placeholder="Select or enter a new family"></label>
+    <datalist id="productfamilies"></datalist>
+    <label>Product group name<input name="group_name" maxlength="200" placeholder="Shared name for related variants"></label>
+    <label>Flavour<input name="flavour" maxlength="100" placeholder="e.g. Mango"><small>Required when adding more flavours.</small></label>
+    <label>Size / pack<input name="size_pack" maxlength="100" placeholder="e.g. 500 ml, 6 pack"></label>
+    <label>Units per pack<input name="pack_quantity" type="number" min="1" max="100000" step="1"></label>
+    <label>Pack price (JMD, blank to disable)<input name="pack" type="number" min="0.01" step="0.01"></label>
+    <label>Bottle price (JMD, blank to disable)<input name="bottle" type="number" min="0.01" step="0.01"></label>
+    <label>Product image (HTTPS URL or bundled /static/products/ path)<input name="image" type="text"></label>
+    <label>Image source (HTTPS or bundled catalogue path)<input name="image_source" type="text"></label>
+    <label>Image / packaging note<input name="image_note"></label>
+    <div class="span-two flavour-editor">
+      <h3>More flavours</h3>
+      <p class="muted">Each additional flavour starts with the same size and prices; adjust them as needed. Its description and image can be different.</p>
+      <div id="additionalflavours"></div>
+      <button type="button" class="secondary" id="addflavour">+ Add another flavour</button>
+    </div>
+    <button>Save product</button> <button type="button" class="secondary" id="new">New product</button>
+  </form>
+  <template id="flavourtemplate">
+    <fieldset class="flavour-row">
+      <legend>Additional flavour</legend>
+      <div class="form-grid">
+        <label class="field">Flavour<input data-field="flavour" required maxlength="100" placeholder="e.g. Mango"></label>
+        <label class="field">Material code<input data-field="sku" required maxlength="40"></label>
+        <label class="field">Description<input data-field="name" required maxlength="200"></label>
+        <label class="field">Size / pack<input data-field="size_pack" maxlength="100"></label>
+        <label class="field">Units per pack<input data-field="pack_quantity" type="number" min="1" max="100000" step="1"></label>
+        <label class="field">Pack price (JMD)<input data-field="pack" type="number" min="0.01" step="0.01"></label>
+        <label class="field">Bottle price (JMD)<input data-field="bottle" type="number" min="0.01" step="0.01"></label>
+      </div>
+      <details>
+        <summary>Optional image details</summary>
+        <div class="form-grid">
+          <label class="field">Product image (HTTPS URL or bundled /static/products/ path)<input data-field="image"></label>
+          <label class="field">Image source (HTTPS or bundled catalogue path)<input data-field="image_source"></label>
+          <label class="field">Image / packaging note<input data-field="image_note"></label>
+        </div>
+      </details>
+      <button type="button" class="secondary remove-flavour">Remove flavour</button>
+    </fieldset>
+  </template>
+</section>

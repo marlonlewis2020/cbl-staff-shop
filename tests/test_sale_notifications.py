@@ -1,5 +1,6 @@
 import json,sqlite3,uuid,re,time
 from datetime import timedelta
+import pymysql
 import pytest
 from app import create_app
 from app.domain import now
@@ -50,6 +51,16 @@ def test_new_sale_notifies_all_admins_once_but_edits_do_not(notices):
     assert not process_next(app)
     with sqlite3.connect(app.config['DB']) as db:assert db.execute('SELECT COUNT(*) FROM notification_jobs').fetchone()[0]==1
 
+def test_sale_admin_notifications_include_owners_and_exclude_blocked_admins(notices):
+    app,c,users,sent=notices
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("INSERT INTO settings VALUES('owners',?)",(json.dumps([users['345']['sub']]),))
+        db.execute('INSERT INTO access_blocks VALUES(?,1,1)',(users['234']['sub'],))
+    _,result=save_sale(c)
+    assert process_next(app)
+    assert {x[0] for x in sent}=={users['123']['email'],users['345']['email']}
+    assert public_job(app,result['notification_job_id'])['excluded']==1
+
 def test_any_admin_can_share_only_with_tenure_eligible_employees(notices):
     app,c,users,sent=notices;data,created=save_sale(c,minimum_tenure_months=3);process_next(app);sent.clear()
     with c.session_transaction() as session:session['user']=dict(users['234']);session['verified_email']=users['234']['email']
@@ -72,6 +83,33 @@ def test_disabled_sales_cannot_be_shared_and_failures_are_partial(notices):
     app.config['SALE_EMAIL_SENDER']=sender;process_next(app)
     job=public_job(app,result['notification_job_id']);assert job['status']=='partial' and job['sent']==1 and job['failed']==1
     assert not process_next(app)
+
+@pytest.mark.parametrize(('error','code','retry_delay'),[
+    (pymysql.err.OperationalError(1045,'private connection detail'),'DATABASE_MYSQL_1045',3),
+    (pymysql.err.OperationalError(2003,'private connection detail: CERTIFICATE_VERIFY_FAILED'),'DATABASE_MYSQL_2003_TLS',3),
+    (pymysql.err.OperationalError(1226,'private connection detail'),'DATABASE_MYSQL_1226',300),
+    (RuntimeError('private connection detail'),'UNEXPECTED_WORKER_ERROR',3),
+])
+def test_worker_logs_safe_error_and_retries(notices,monkeypatch,caplog,error,code,retry_delay):
+    import app.sale_notifications as module
+    app,_,_,_=notices;app.config['TESTING']=False
+    monkeypatch.setenv('NOTIFICATION_WORKER_ENABLED','true')
+    def fail(_):raise error
+    monkeypatch.setattr(module,'process_next',fail)
+    class StopWorker(Exception):pass
+    delays=[]
+    def stop(delay):delays.append(delay);raise StopWorker()
+    monkeypatch.setattr(module.time,'sleep',stop)
+    class SynchronousThread:
+        def __init__(self,target,**_):self.target=target
+        def start(self):self.target()
+    monkeypatch.setattr(module.threading,'Thread',SynchronousThread)
+    with caplog.at_level('WARNING'),pytest.raises(StopWorker):
+        module.start_worker(app)
+    assert code in caplog.text
+    assert 'private connection detail' not in caplog.text
+    assert delays==[retry_delay]
+    assert app.extensions['database_activity'].active==0
 
 def pickup_setup(notices,monkeypatch,orders=1):
     app,c,users,sent=notices;data,result=save_sale(c);process_next(app)

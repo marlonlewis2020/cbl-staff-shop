@@ -10,6 +10,7 @@ import pytest
 from dotenv import dotenv_values
 
 import startup_config
+from app.database import database_path
 from init_config import initialize_secrets
 
 
@@ -27,6 +28,15 @@ def test_sqlite_paths_and_remote_urls():
                   'mssql://host/db', 'sqlite:///:memory:', 'sqlite:///db?mode=ro'):
         with pytest.raises(ValueError):
             startup_config.sqlite_path(value)
+
+
+def test_database_path_accepts_sqlite_and_postgresql(tmp_path):
+    assert database_path('sqlite:///instance/shop.sqlite', tmp_path) == str(tmp_path / 'instance' / 'shop.sqlite')
+    url = 'postgresql://test:secret@localhost/shop'
+    assert database_path(url, tmp_path) == url
+    for value in ('mysql://localhost/shop', 'postgresql://missing-database', ':memory:'):
+        with pytest.raises(ValueError):
+            database_path(value, tmp_path)
 
 
 def test_secret_initialization_preserves_existing_and_removed_bootstrap(tmp_path):
@@ -95,6 +105,7 @@ def test_live_setup_prompts_for_missing_password_only(tmp_path, monkeypatch, cle
         f"APP_MODE=live\nDATABASE_PATH='{db_path.as_posix()}'\n"
         'SECRET_KEY=\nTOKEN_ENCRYPTION_KEY=\nBOOTSTRAP_TOKEN=\n'
         'BAMBOOHR_COMPANY_DOMAIN=example\nBAMBOOHR_API_KEY=existing-key\n'
+        'MASTER_EMAIL=master@example.com\nMASTER_VERIFICATION_CODE=master-test-secret\n'
         'BAMBOOHR_PERMANENT_FIELD=employmentHistoryStatus\nBAMBOOHR_PERMANENT_VALUES=Permanent\n'
         'SMTP_HOST=smtp.example.com\nSMTP_FROM=shop@example.com\n'
         'SMTP_USERNAME=shop@example.com\nSMTP_PASSWORD=\n'
@@ -124,7 +135,7 @@ def test_incompatible_existing_schema_fails_without_modifying_table(tmp_path):
 def test_report_is_redacted_and_written_only_after_server_starts(tmp_path, monkeypatch, clean_environment):
     (tmp_path / '.env').write_text(
         'APP_MODE=live\nDATABASE_PATH=instance/orders.sqlite\n'
-        'BAMBOOHR_API_KEY=private-key\nSMTP_PASSWORD=private-password\n',
+        'BAMBOOHR_API_KEY=private-key\nSMTP_PASSWORD=private-password\nMASTER_VERIFICATION_CODE=private-master-secret\n',
         encoding='utf-8',
     )
 
@@ -137,9 +148,10 @@ def test_report_is_redacted_and_written_only_after_server_starts(tmp_path, monke
     monkeypatch.setattr(startup_config.subprocess, 'Popen', lambda *args, **kwargs: Process())
     assert startup_config.start_server(tmp_path, 5000) == 0
     text = (tmp_path / 'logs' / 'config-report.json').read_text(encoding='utf-8')
-    assert 'private-key' not in text and 'private-password' not in text
+    assert 'private-key' not in text and 'private-password' not in text and 'private-master-secret' not in text
     report = json.loads(text)
     assert report['BAMBOOHR_API_KEY'] == '[configured; hidden]'
+    assert report['MASTER_VERIFICATION_CODE'] == '[configured; hidden]'
     assert report['DATABASE_PATH'] == 'instance/orders.sqlite'
 
     class FailedProcess:
@@ -151,6 +163,15 @@ def test_report_is_redacted_and_written_only_after_server_starts(tmp_path, monke
     monkeypatch.setattr(startup_config.subprocess, 'Popen', lambda *args, **kwargs: FailedProcess())
     assert startup_config.start_server(tmp_path, 5000) == 1
     assert (tmp_path / 'logs' / 'config-report.json').read_text(encoding='utf-8') == text
+
+
+@pytest.mark.parametrize('scheme', ['postgresql', 'mysql'])
+def test_remote_database_path_is_redacted(tmp_path, monkeypatch, clean_environment, scheme):
+    (tmp_path / '.env').write_text(f'DATABASE_PATH={scheme}://test:private-password@localhost/shop\n', encoding='utf-8')
+    startup_config.write_report(tmp_path)
+    text = (tmp_path / 'logs' / 'config-report.json').read_text(encoding='utf-8')
+    assert 'private-password' not in text
+    assert json.loads(text)['DATABASE_PATH'] == '[configured; hidden]'
 
 
 def test_real_server_writes_report_when_listening(tmp_path, monkeypatch, clean_environment):

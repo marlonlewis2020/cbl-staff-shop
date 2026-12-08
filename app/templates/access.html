@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block content %}
+{% macro action_button(subject, action, label, style='secondary') %}
+<form action="/admin/access" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="subject" value="{{ subject }}">
+  <input type="hidden" name="action" value="{{ action }}">
+  <button class="{{ style }}">{{ label }}</button>
+</form>
+{% endmacro %}
+<section class="panel">
+  <div class="eyebrow">Shop administration</div>
+  <h1>Employee access</h1>
+  <p>Owners manage administrators and owners. Owners and administrators can block or unblock employees and administrators. Blocked users cannot sign in, and existing sessions are invalidated.</p>
+  <p class="muted">Only active BambooHR employees can be granted access. A maximum of three owners is allowed.</p>
+  <div id="accessfilters" class="access-filters" hidden>
+    <label class="field">Search name or email<input id="accesssearch" type="search" placeholder="Search employees" autocomplete="off"></label>
+    <label class="field">Role<select id="accessrole"><option value="">All roles</option><option value="owner">Owner</option><option value="administrator">Administrator</option><option value="employee">Employee</option></select></label>
+    <label class="field">Status<select id="accessstatus"><option value="">All statuses</option><option value="blocked">Blocked</option><option value="not-blocked">Not blocked</option></select></label>
+    <label class="field">Employee<select id="accessemployee"><option value="">All employees</option>{% for person in people %}<option value="{{ person.sub }}">{{ person.name }} · {{ person.email }}</option>{% endfor %}</select></label>
+    <div class="access-filter-footer"><span id="accesscount" role="status" aria-live="polite"></span><button type="button" class="secondary" id="accessclear">Clear filters</button></div>
+  </div>
+  <div id="accesslist" class="scroll access-list" role="region" aria-label="Employees" tabindex="0"><table>
+    <thead><tr><th>Employee</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="accessrows">{% for person in people %}
+      {% set subject = person.sub %}
+      <tr data-subject="{{ subject }}" data-name="{{ person.name }}" data-email="{{ person.email }}" data-role="{{ 'owner' if subject in owners else 'administrator' if subject in admins else 'employee' }}" data-status="{{ 'blocked' if subject in blocked else 'not-blocked' }}">
+        <td><strong>{{ person.name }}</strong><br><small>{{ person.email }}</small></td>
+        <td>{{ 'Owner' if subject in owners else 'Administrator' if subject in admins else 'Employee' }}</td>
+        <td>{{ 'Blocked' if subject in blocked else 'Not blocked' }}</td>
+        <td>
+          <div class="action-group">
+            {% if is_owner %}
+              {% if subject in owners and subject != actor and subject != master %}{{ action_button(subject, 'remove_owner', 'Remove owner') }}
+              {% elif subject not in owners %}
+                {% if subject in admins %}{{ action_button(subject, 'remove_admin', 'Remove admin') }}
+                {% elif subject not in blocked %}{{ action_button(subject, 'add_admin', 'Add admin') }}{% endif %}
+                {% if subject not in blocked %}{{ action_button(subject, 'add_owner', 'Add owner') }}{% endif %}
+              {% endif %}
+            {% endif %}
+            {% if subject in blocked %}{{ action_button(subject, 'unblock', 'Unblock') }}
+            {% elif subject not in owners and subject != actor and (not master_email or person.email|lower != master_email) %}{{ action_button(subject, 'block', 'Block', 'danger') }}{% endif %}
+          </div>
+        </td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% if is_owner %}
+<section class="panel">
+  <h2>Database backup and restore</h2>
+  <p>{% if database_backend %}Download a SQLite-format backup of the shop's {{ database_backend }} tables{% else %}Download a full SQLite backup{% endif %}, including sales, orders, products, employee access and audit records. It contains sensitive information; store it securely.{% if database_backend %} Other database objects are not included.{% endif %}</p>
+  <p><a class="button secondary" href="{{url_for('backup_database')}}">Download database backup</a></p>
+  <h3>Restore a backup</h3>
+  <p>Restore replaces {% if database_backend %}the shop's {{ database_backend }} table data{% else %}the entire current database{% endif %}, including owner and administrator assignments. Changes made after the backup will be lost. Download and securely store a current backup first. This does not restore configuration, files or external systems.</p>
+  <p>Use a maintenance window with one application process and no other database users. Everyone will be signed out, outstanding sign-in and pickup links will be invalidated, and pending notification jobs will be cancelled to prevent duplicate emails. Review external payments, emails and SharePoint data after restoring.</p>
+  <form action="{{url_for('restore_database')}}" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+    <label>Database backup (.sqlite)<input type="file" name="backup" accept=".sqlite,.sqlite3,.db" required></label>
+    <label>Type RESTORE to replace the current database<input name="confirmation" autocomplete="off" required pattern="RESTORE"></label>
+    <p class="muted">Maximum backup size: 256 MiB. Only backups compatible with this app version can be restored.</p>
+    <button class="danger" type="submit">Restore {% if database_backend %}shop data{% else %}entire database{% endif %}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="/static/access.js?v=employee-scroll-20261203"></script>{% endblock %}

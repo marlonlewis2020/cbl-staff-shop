@@ -9,19 +9,21 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
+import psycopg
+import pymysql
 from dotenv import dotenv_values, load_dotenv, set_key
 
+from app.database import database_path, postgres, mysql, external
 from init_config import initialize_secrets
 
 ROOT = Path(__file__).resolve().parent
 SECRET_NAMES = {
     'SECRET_KEY', 'TOKEN_ENCRYPTION_KEY', 'BOOTSTRAP_TOKEN',
-    'BAMBOOHR_API_KEY', 'SMTP_PASSWORD', 'MICROSOFT_CLIENT_SECRET',
+    'BAMBOOHR_API_KEY', 'SMTP_PASSWORD', 'MICROSOFT_CLIENT_SECRET', 'MASTER_VERIFICATION_CODE',
 }
 REPORT_NAMES = (
     'APP_MODE', 'DATABASE_PATH', 'PORT', 'SESSION_COOKIE_SECURE',
-    'LIVE_ORDERS_ENABLED', 'BAMBOOHR_COMPANY_DOMAIN', 'BAMBOOHR_API_KEY',
-    'BAMBOOHR_PERMANENT_FIELD', 'BAMBOOHR_PERMANENT_VALUES',
+    'LIVE_ORDERS_ENABLED', 'BAMBOOHR_COMPANY_DOMAIN', 'BAMBOOHR_API_KEY', 'MASTER_EMAIL', 'MASTER_VERIFICATION_CODE',
     'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURITY', 'SMTP_USERNAME', 'SMTP_PASSWORD',
     'SMTP_FROM', 'SHOP_PUBLIC_URL', 'MICROSOFT_TENANT_ID', 'MICROSOFT_CLIENT_ID',
     'MICROSOFT_CLIENT_SECRET', 'MICROSOFT_REDIRECT_URI', 'MICROSOFT_SCOPES',
@@ -34,6 +36,7 @@ TABLE_COLUMNS = {
     'products': {'sku', 'payload', 'deleted'},
     'settings': {'key', 'value'},
     'audit': {'at', 'actor', 'action', 'detail'},
+    'access_blocks': {'subject', 'blocked', 'version'},
     'login_codes': {'id', 'email', 'employee_id', 'digest', 'expires', 'attempts', 'consumed', 'owner'},
     'login_requests': {'email_hash', 'ip_hash', 'at'},
     'notification_jobs': {'id', 'sale_id', 'kind', 'actor', 'created_at', 'updated_at', 'status', 'payload', 'result'},
@@ -46,7 +49,7 @@ def sqlite_path(value):
     value = value.strip()
     if '://' in value:
         if not value.startswith('sqlite:///'):
-            raise ValueError('Only SQLite is supported. Remote database support is deferred.')
+            raise ValueError('Enter a SQLite file path here; configure PostgreSQL, MySQL or MariaDB privately in DATABASE_PATH.')
         path = value[len('sqlite:///'):]
         if '?' in path or '#' in path:
             raise ValueError('SQLite URLs cannot contain query parameters or fragments.')
@@ -95,20 +98,24 @@ def configure(root):
         shutil.copyfile(root / '.env.example', env_file)
         print('Created .env from .env.example.')
     load_dotenv(env_file)
-    print('\nSQLite is the only supported database. PostgreSQL, MySQL and SQL Server are not yet supported.')
     current = os.getenv('DATABASE_PATH') or 'instance/orders.sqlite'
-    print('Press Enter to keep the current SQLite database, or enter another SQLite file path.')
-    print('Example URL: sqlite:///instance/orders.sqlite (no data is copied to a new database).')
-    display = current if '://' not in current or current.startswith('sqlite:///') else '(unsupported URL)'
-    while True:
-        choice = input(f'SQLite path or URL [{display}]: ').strip()
-        try:
-            selected = sqlite_path(choice or current)
-            break
-        except ValueError as error:
-            print(error)
-    if choice or not os.getenv('DATABASE_PATH'):
-        set_key(str(env_file), 'DATABASE_PATH', selected)
+    if external(current):
+        database_path(current, root)
+        selected = current
+        print('\nA database URL is configured in DATABASE_PATH. Edit .env to change it.')
+    else:
+        print('\nPress Enter to keep the current SQLite database, or enter another SQLite file path.')
+        print('For PostgreSQL, MySQL or MariaDB, set DATABASE_PATH privately in .env. No data is copied automatically.')
+        display = current if '://' not in current or current.startswith('sqlite:///') else '(unsupported URL)'
+        while True:
+            choice = input(f'SQLite path or URL [{display}]: ').strip()
+            try:
+                selected = sqlite_path(choice or current)
+                break
+            except ValueError as error:
+                print(error)
+        if choice or not os.getenv('DATABASE_PATH'):
+            set_key(str(env_file), 'DATABASE_PATH', selected)
     os.environ['DATABASE_PATH'] = selected
 
     mode = os.getenv('APP_MODE')
@@ -127,8 +134,8 @@ def configure(root):
         for name, guidance, secret in [
             ('BAMBOOHR_COMPANY_DOMAIN', 'BambooHR company subdomain, e.g. example (not a URL).', False),
             ('BAMBOOHR_API_KEY', 'BambooHR API key for an account with employee directory access.', True),
-            ('BAMBOOHR_PERMANENT_FIELD', 'Verified employment field alias, e.g. employmentHistoryStatus.', False),
-            ('BAMBOOHR_PERMANENT_VALUES', 'Verified permanent employment values, e.g. Permanent.', False),
+            ('MASTER_EMAIL', 'Active BambooHR work email for the permanent master owner.', False),
+            ('MASTER_VERIFICATION_CODE', 'Long, unique master owner sign-in secret.', True),
             ('SMTP_HOST', 'Outgoing mail server, e.g. smtp.example.com.', False),
             ('SMTP_FROM', 'Approved sender address, e.g. shop@example.com.', False),
         ]:
@@ -181,10 +188,11 @@ def configure(root):
             os.environ[name] = value
     if mode == 'live' and len(os.getenv('SECRET_KEY', '')) < 32:
         raise ValueError('SECRET_KEY must be at least 32 characters.')
-    check_schema(root / selected)
+    if not external(selected):
+        check_schema(root / selected)
     from app import create_app
     create_app({'TESTING': True})
-    print('SQLite schema initialized. External credentials have not been verified.')
+    print(('PostgreSQL' if postgres(selected) else 'MySQL/MariaDB' if mysql(selected) else 'SQLite') + ' schema initialized. Other external credentials have not been verified.')
     return port
 
 
@@ -194,7 +202,7 @@ def write_report(root):
     for name in REPORT_NAMES:
         value = os.environ.get(name, values.get(name))
         if value:
-            report[name] = '[configured; hidden]' if name in SECRET_NAMES else value
+            report[name] = '[configured; hidden]' if name in SECRET_NAMES or (name == 'DATABASE_PATH' and '://' in value and not value.startswith('sqlite:///')) else value
     report_dir = root / 'logs'
     report_dir.mkdir(exist_ok=True)
     temporary = report_dir / 'config-report.json.tmp'
@@ -232,6 +240,12 @@ def main():
     try:
         port = configure(ROOT)
         return start_server(ROOT, port)
+    except psycopg.Error:
+        print('Startup configuration failed: PostgreSQL connection or schema initialization failed. Check the database configuration.', file=sys.stderr)
+        return 1
+    except pymysql.Error:
+        print('Startup configuration failed: MySQL/MariaDB connection or schema initialization failed. Check the database configuration.', file=sys.stderr)
+        return 1
     except (ValueError, OSError, sqlite3.Error) as error:
         print(f'Startup configuration failed: {error}', file=sys.stderr)
         return 1
