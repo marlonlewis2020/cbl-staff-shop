@@ -8,20 +8,15 @@ def login_system(tmp_path,monkeypatch):
     monkeypatch.setenv('APP_MODE','live');monkeypatch.setenv('SECRET_KEY','c'*64)
     monkeypatch.setenv('MASTER_EMAIL','');monkeypatch.setenv('MASTER_VERIFICATION_CODE','')
     delivered=[]
-    app=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'db'),'SESSION_FILE_DIR':str(tmp_path/'sessions'),'EMAIL_CODE_SENDER':lambda email,code:delivered.append((email,code))})
+    app=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'db'),'SESSION_CACHE_DIR':str(tmp_path/'sessions'),'EMAIL_CODE_SENDER':lambda email,code:delivered.append((email,code))})
     user=dict(sub='bamboo:cbl:123',bamboo_id='123',employee_id='EMP123',name='Marlon Lewis',email='marlonl@cbljm.co',location='Head Office',active=True,permanent=True,hire_date='2024-07-01')
     b=app.extensions['bamboohr']
     def find(email):
         if email!=user['email']:raise ValueError('not eligible')
         return dict(user)
-<<<<<<< HEAD
-    b.find_email=find;b.employee=lambda id:dict(user);b.eligible_users=lambda:[dict(user)];b.admin_candidates=lambda:[dict(user)]
+    b.find_email=find;b.employee=lambda id:dict(user);b.department=lambda id:None;b.eligible_users=lambda:[dict(user)];b.admin_candidates=lambda:[dict(user)]
     client=app.test_client();acknowledge(client)
     return app,client,delivered,user
-=======
-    b.find_email=find;b.employee=lambda id:dict(user);b.department=lambda id:None;b.eligible_users=lambda:[dict(user)];b.admin_candidates=lambda:[dict(user)]
-    return app,app.test_client(),delivered,user
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
 
 def request_code(c):return c.post('/auth/email/request',data={'email':'marlonl@cbljm.co'})
 
@@ -193,7 +188,7 @@ def test_owner_manages_admins_and_owners(login_system,monkeypatch):
     page=c.get('/admin/access')
     assert page.status_code==200 and b'name="action" value="add_admin"' in page.data
     assert access_post(c,'add_admin',users['1']).status_code==302
-    other=a.test_client()
+    other=a.test_client();acknowledge(other)
     with other.session_transaction() as sess:sess['user']=users['1'];sess['verified_email']=users['1']['email']
     assert other.get('/admin').status_code==200
     assert access_post(other,'add_admin',users['2']).status_code==403
@@ -214,7 +209,7 @@ def test_owner_manages_admins_and_owners(login_system,monkeypatch):
 def test_block_revokes_login_and_existing_sessions(login_system,monkeypatch):
     a,c,users=access_system(login_system,monkeypatch)
     user=users['1'];b=a.extensions['bamboohr'];b.find_email=lambda email:dict(user)
-    other=a.test_client()
+    other=a.test_client();acknowledge(other)
     with other.session_transaction() as sess:sess['user']=user;sess['verified_email']=user['email']
     assert other.get('/api/catalog').status_code==200
     assert other.post('/auth/email/request',data={'email':user['email']}).status_code==200
@@ -223,11 +218,11 @@ def test_block_revokes_login_and_existing_sessions(login_system,monkeypatch):
     assert other.post('/auth/email/verify',data={'code':code}).status_code==400
     assert other.get('/api/catalog').status_code==403
     with sqlite3.connect(a.config['DB']) as db:db.execute('DELETE FROM login_requests')
-    fresh=a.test_client();before=len(login_system[2])
+    fresh=a.test_client();acknowledge(fresh);before=len(login_system[2])
     assert fresh.post('/auth/email/request',data={'email':user['email']}).status_code==200
     assert len(login_system[2])==before
     assert access_post(c,'unblock',user).status_code==302
-    stale=a.test_client()
+    stale=a.test_client();acknowledge(stale)
     with stale.session_transaction() as sess:sess['user']=user;sess['verified_email']=user['email']
     assert stale.get('/api/catalog').status_code==403
     with sqlite3.connect(a.config['DB']) as db:db.execute('DELETE FROM login_requests')
@@ -239,7 +234,7 @@ def test_block_revokes_login_and_existing_sessions(login_system,monkeypatch):
 def test_block_invalidates_outstanding_code_even_after_unblock(login_system,monkeypatch):
     a,c,users=access_system(login_system,monkeypatch)
     user=users['1'];a.extensions['bamboohr'].find_email=lambda email:dict(user)
-    client=a.test_client()
+    client=a.test_client();acknowledge(client)
     assert client.post('/auth/email/request',data={'email':user['email']}).status_code==200
     code=login_system[2][-1][1]
     assert access_post(c,'block',user).status_code==302
@@ -263,7 +258,7 @@ def test_master_signin_preserves_existing_admins_and_is_protected(login_system,m
     other=dict(user,sub='bamboo:cbl:456',bamboo_id='456',name='Other',email='other@example.com')
     b=a.extensions['bamboohr'];b.admin_candidates=lambda:[user,other];b.employee=lambda id:dict(user if id=='123' else other)
     assert access_post(c,'add_owner',other).status_code==302
-    other_client=a.test_client()
+    other_client=a.test_client();acknowledge(other_client)
     with other_client.session_transaction() as sess:sess['user']=other;sess['verified_email']=other['email']
     assert access_post(other_client,'remove_owner',user).status_code==400
     assert access_post(other_client,'block',user).status_code==400
@@ -289,6 +284,7 @@ def test_admin_can_block_admin_but_not_manage_roles(login_system,monkeypatch):
     assert access_post(c,'add_admin',users['2']).status_code==302
     first=a.test_client();second=a.test_client()
     for client,user in [(first,users['1']),(second,users['2'])]:
+        acknowledge(client)
         with client.session_transaction() as sess:sess['user']=user;sess['verified_email']=user['email']
     assert access_post(first,'add_owner',users['3']).status_code==403
     assert access_post(first,'block',users['2']).status_code==302

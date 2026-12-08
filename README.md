@@ -14,12 +14,9 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 - The configured master owner signs in using `MASTER_EMAIL` and `MASTER_VERIFICATION_CODE` and must match an active BambooHR employee. The master cannot be removed or blocked. Owners can manage administrators and other owners (maximum three owners including the master); owners and admins can block or unblock employees and admins. Blocking invalidates existing sessions.
 - Configurable sales: enabled flag, opening/closing timestamps, pickup date, included products, per-employee maximum spend, distinct products, total quantity and optional product-specific quantity/cost limits. Set a dollar limit, a quantity limit or both. A zero dollar limit means no dollar cap; at least one sale-level limit must remain set. All limits accumulate across an employee's orders in a sale. Closing time is exclusive. Server-side rules apply even if a page stays open past closing.
 - Server-calculated checkout, signed review token, recorded deduction authorization, protected order history and idempotent submissions.
-<<<<<<< HEAD
 - A mandatory employee declaration appears before site access, including the requested appeal-waiver disclaimer. Each point must be acknowledged for the browser session; signing out clears it. This session acknowledgement is not a permanent signed acceptance record. Obtain legal and HR review of the declaration and waiver before rollout.
-=======
 - The Shop offers a collapsed, expandable product-family filter. A separate My orders page provides order history, invoices, pickup reporting and deletion.
 - Basket edits are checked against sale limits and earlier orders before they are accepted; limits are rechecked when submitting an order.
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
 - Separate employee pickup report and admin collection confirmation linked to a signed pickup sheet reference. Pickup never marks payroll paid.
 - Unified admin Reports page with dashboard, sales history, shared filters and Excel downloads for orders, payment terms, and pickup, sorted by distribution centre and employee. A separate export includes a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
 - Transactional SQLite, PostgreSQL, MySQL or MariaDB order store, audit records and delegated Microsoft Graph Excel append connector.
@@ -173,14 +170,10 @@ At checkout, credit orders use the employee's authenticated name in the personal
 
 The uploaded filename says December 2026, while the form heading says December 2025. The conditions refer to December 2026 and January–April 2027. Order deadline and pickup dates are blank in the source and are not invented here. Confirm dates, pricing and the source heading before enabling the sale. Existing sample quantities in the workbook are not imported as real purchases.
 
-<<<<<<< HEAD
-One quantity unit means one ordered case or one bottle. Distinct-product limits count SKU, so different units of the same SKU count as one product. Per-product quantity caps also combine ordered cases/bottles as units; they do not convert cases into bottle equivalents. Set sale rules accordingly. Order limit is cumulative per employee per sale.
-Multiple orders are permitted while their combined totals remain within the sale's limits. Unprocessed deleted orders release their allowance; deleted orders requiring reconciliation continue to count.
-=======
 One quantity unit means one ordered pack or bottle. Distinct-product limits count SKU, so different units of the same SKU count as one product. Per-product quantity caps combine ordered packs and bottles as units; they do not convert packs into bottle equivalents. Set sale rules accordingly. Order limit is cumulative per employee per sale.
+Multiple orders are permitted while their combined totals remain within the sale's limits. Unprocessed deleted orders release their allowance; deleted orders requiring reconciliation continue to count.
 
 Admins can disable individual collection locations in each sale's settings. Existing sales allow every location by default, and existing orders retain their chosen location. Employees can select only locations enabled for that sale; availability is checked again on submission. If all locations are disabled, new orders cannot be submitted until an admin re-enables one.
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
 
 ## Configure Microsoft 365 / SharePoint Excel
 
@@ -239,6 +232,8 @@ Backups do not make Render's filesystem persistent. Configure persistent storage
 Run `python -m pytest -q`. Live BambooHR/Microsoft authorization and Graph writes require your credentials and tenant configuration and have not been end-to-end tested against CBL. Do not paste real secrets into chat.
 
 For a single-server draft deployment: `gunicorn --workers 1 --threads 1 --bind 0.0.0.0:8000 wsgi:app`. Attach persistent storage for instance/ and the BambooHR API employee fields. Never deploy SQLite/session/token files on ephemeral storage. Keep one worker until you move sessions and token locking to shared services. Use HTTPS, restrict server file access, establish backups, and install organization-approved monitoring/rate limiting. Production multi-instance operation, approval routing, inventory reservations, cancellation/refund workflows, payroll-system posting and electronic pickup signatures are outside this draft. No payroll deduction is executed by this application.
+
+Server-side sessions use Flask-Session's CacheLib backend with a file cache in `instance/sessions`. Existing filesystem sessions remain readable and keep the 30-minute lifetime. App-factory overrides use `SESSION_CACHE_DIR` to select the cache directory instead of the deprecated `SESSION_FILE_DIR`.
 
 ## Configurable payment terms and tenure
 

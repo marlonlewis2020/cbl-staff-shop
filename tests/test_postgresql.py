@@ -30,7 +30,7 @@ def postgresql_system(tmp_path, monkeypatch):
             pytest.fail('The test database already has a cbl_shop schema; refusing to overwrite it.')
     monkeypatch.setenv('APP_MODE', 'demo')
     monkeypatch.setenv('DATABASE_PATH', str(tmp_path / 'unused.sqlite'))
-    app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': url, 'SESSION_FILE_DIR': str(tmp_path / 'sessions')})
+    app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': url, 'SESSION_CACHE_DIR': str(tmp_path / 'sessions')})
     try:
         with connect(url) as db:
             db.execute("INSERT INTO settings VALUES('admins',?)", (json.dumps(['DEMO']),))
@@ -166,7 +166,7 @@ def test_postgresql_email_authentication(postgresql_system, tmp_path, monkeypatc
     monkeypatch.setenv('SECRET_KEY', 's' * 64)
     monkeypatch.setenv('MASTER_EMAIL', 'owner@example.test')
     monkeypatch.setenv('MASTER_VERIFICATION_CODE', 'test-master-code')
-    app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': url, 'SESSION_FILE_DIR': str(tmp_path / 'live-sessions')})
+    app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': url, 'SESSION_CACHE_DIR': str(tmp_path / 'live-sessions')})
     user = dict(sub='bamboo:test:1', bamboo_id='1', employee_id='1', name='Test Owner',
                 email='owner@example.test', location='Head Office', active=True, permanent=True)
     bamboo = app.extensions['bamboohr']
@@ -204,7 +204,7 @@ def test_postgresql_notification_queue(postgresql_system):
 def test_postgresql_selected_by_database_path(postgresql_system, tmp_path, monkeypatch):
     _, _, url = postgresql_system
     monkeypatch.setenv('DATABASE_PATH', url)
-    app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'SESSION_FILE_DIR': str(tmp_path / 'configured-sessions')})
+    app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'SESSION_CACHE_DIR': str(tmp_path / 'configured-sessions')})
     assert app.config['DB'] == url
     client = app.test_client()
     client.post('/auth/demo')
@@ -214,7 +214,7 @@ def test_postgresql_selected_by_database_path(postgresql_system, tmp_path, monke
 def test_restore_sqlite_backup_to_postgresql(postgresql_system, tmp_path, monkeypatch):
     _, client, url = postgresql_system
     sqlite_path = tmp_path / 'source.sqlite'
-    sqlite_app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': str(sqlite_path), 'SESSION_FILE_DIR': str(tmp_path / 'sqlite-sessions')})
+    sqlite_app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': str(sqlite_path), 'SESSION_CACHE_DIR': str(tmp_path / 'sqlite-sessions')})
     sqlite_client = sqlite_app.test_client()
     sqlite_client.post('/auth/demo')
     with sqlite3.connect(sqlite_path) as db:

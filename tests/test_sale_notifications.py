@@ -19,11 +19,11 @@ def notices(tmp_path,monkeypatch):
       '123':dict(sub='bamboo:cbl:123',bamboo_id='123',employee_id='E123',name='Marlon Lewis',email='marlonl@cbljm.co',location='Head Office',active=True,permanent=True,hire_date='2024-07-01'),
       '234':dict(sub='bamboo:cbl:234',bamboo_id='234',employee_id='E234',name='Other Admin',email='admin@example.com',location='Head Office',active=True,permanent=True,hire_date='2024-01-01'),
       '345':dict(sub='bamboo:cbl:345',bamboo_id='345',employee_id='E345',name='New Employee',email='new@example.com',location='Head Office',active=True,permanent=True,hire_date=now().date().replace(day=1).isoformat())}
-    sent=[];app=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'db'),'SESSION_FILE_DIR':str(tmp_path/'sessions'),'SALE_EMAIL_SENDER':lambda a,u,s,k,l:sent.append((u['email'],s['name'],k)),'INVOICE_EMAIL_SENDER':lambda order:None})
+    sent=[];app=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'db'),'SESSION_CACHE_DIR':str(tmp_path/'sessions'),'SALE_EMAIL_SENDER':lambda a,u,s,k,l:sent.append((u['email'],s['name'],k)),'INVOICE_EMAIL_SENDER':lambda order:None})
     def employee(bid):
         if bid not in users:raise ValueError('ineligible')
         return dict(users[bid])
-    b=app.extensions['bamboohr'];b.employee=employee;b.eligible_users=lambda:[dict(u) for u in users.values()];b.admin_candidates=lambda:[dict(u) for u in users.values()]
+    b=app.extensions['bamboohr'];b.employee=employee;b.department=lambda id:None;b.eligible_users=lambda:[dict(u) for u in users.values()];b.admin_candidates=lambda:[dict(u) for u in users.values()]
     with sqlite3.connect(app.config['DB']) as db:db.execute("INSERT INTO settings VALUES('admins',?)",(json.dumps([users['123']['sub'],users['234']['sub']]),))
     c=acknowledged_client(app)
     with c.session_transaction() as session:session['user']=dict(users['123']);session['verified_email']=users['123']['email']

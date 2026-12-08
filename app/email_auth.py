@@ -115,12 +115,7 @@ def register_email_auth(app,bamboo):
                             if not failure:
                                 user=candidate;access_version=access[1] if access else 0
                     db.execute('UPDATE login_codes SET consumed=1 WHERE id=?',(cid,))
-<<<<<<< HEAD
-        if not user:return render_template('login.html',stage='verify',error='Code invalid, expired or unavailable. Request a new code if needed.'),400
-        declaration_version=session.get('declaration_version');session.clear();session['declaration_version']=declaration_version;session['user']=user;session['verified_email']=user['email'];app.session_interface.regenerate(session);session.permanent=True
-=======
         if not user:return render_template('login.html',stage='verify',error=failure or 'Code invalid, expired or unavailable. Request a new code if needed.'),400
-        session.clear();session['user']=user;session['verified_email']=user['email'];session['access_version']=access_version;session['db_generation']=session_generation(dbpath);app.session_interface.regenerate(session);session.permanent=True
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
+        declaration_version=session.get('declaration_version');session.clear();session['declaration_version']=declaration_version;session['user']=user;session['verified_email']=user['email'];session['access_version']=access_version;session['db_generation']=session_generation(dbpath);app.session_interface.regenerate(session);session.permanent=True
         flash('Signed in successfully.','success')
         return redirect('/')

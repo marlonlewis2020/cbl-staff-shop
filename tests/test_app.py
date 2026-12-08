@@ -7,12 +7,26 @@ from app.domain import schedule
 def system(tmp_path,monkeypatch):
     monkeypatch.setenv('APP_MODE','demo')
     monkeypatch.setenv('BOOTSTRAP_TOKEN','test-token')
-    app=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'db.sqlite'),'SESSION_FILE_DIR':str(tmp_path/'sessions')})
+    app=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'db.sqlite'),'SESSION_CACHE_DIR':str(tmp_path/'sessions')})
     c=app.test_client();acknowledge(c);c.post('/auth/demo')
     return app,c
 
 def acknowledge(c):
     return c.post('/declaration',data=dict(employee='yes',limits='yes',payment='yes',disclaimer='yes'))
+
+def test_existing_filesystem_session_survives_backend_migration(system):
+    from cachelib import FileSystemCache
+    from app import DECLARATION_VERSION
+    app,_=system
+    legacy_cache=FileSystemCache(app.config['SESSION_CACHE_DIR'],threshold=500,mode=0o600)
+    sid='legacy-session-id'
+    legacy_cache.set('session:'+sid,dict(_permanent=True,declaration_version=DECLARATION_VERSION,user=dict(sub='DEMO',name='Alex Morgan')),timeout=1800)
+    client=app.test_client();client.set_cookie('session',sid)
+    assert client.get('/api/orders').status_code==200
+    client.post('/logout')
+    saved=legacy_cache.get('session:'+sid)
+    assert 'user' not in saved and 'declaration_version' not in saved
+    assert client.get('/api/orders').status_code==401
 
 def seed(app):
     with sqlite3.connect(app.config['DB']) as db:db.execute("INSERT INTO settings VALUES('admins','[\"DEMO\"]')")
@@ -36,15 +50,9 @@ def test_catalog_and_access(system):
     app,c=system
     assert c.get('/api/catalog').json==[]
     assert c.get('/admin').status_code==403
-<<<<<<< HEAD
-    assert c.get('/setup').status_code==403
-    assert c.post('/setup',data={'token':'test-token','admins':'DEMO'}).status_code==403
-    c.post('/logout');acknowledge(c);assert c.get('/api/catalog').status_code==401
-=======
     assert c.get('/setup').status_code==410
     assert c.post('/setup',data={'token':'test-token','admins':'DEMO'}).status_code==410
     c.post('/logout');assert c.get('/api/catalog').status_code==401
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
 
 def test_navigation_is_admin_only_and_signout_is_available(system):
     app,c=system;seed(app);sale(c);oid=buy(c).json['id']
@@ -62,6 +70,7 @@ def test_navigation_is_admin_only_and_signout_is_available(system):
         assert b'href="/admin/reports"' not in navigation and b'href="/admin"' not in navigation
         assert b'Sign out' in navigation
     c.post('/logout')
+    acknowledge(c)
     navigation=nav(c.get('/'))
     assert b'Sign out' not in navigation and b'href="/admin/reports"' not in navigation
 
@@ -104,7 +113,7 @@ def test_owner_database_backup_and_full_restore(system):
         db.execute("INSERT INTO notification_jobs VALUES(?,?,?,?,?,?,?,?,?)",('job','test-sale','employees','DEMO','2026','2026','queued','{}','{}'))
         db.execute("INSERT INTO pickup_response_tokens(id,order_id,revoked) VALUES('token','order',0)")
         db.execute("INSERT INTO login_codes(id,email) VALUES('old-code','user@example.com')")
-    other=app.test_client()
+    other=app.test_client();acknowledge(other)
     with other.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
     assert other.get('/admin/database/backup').status_code==403
     assert other.post('/admin/database/restore',data={}).status_code==403
@@ -120,7 +129,7 @@ def test_owner_database_backup_and_full_restore(system):
         db.execute("DELETE FROM orders WHERE id=?",(order['id'],))
         db.execute("INSERT INTO sales VALUES('new-sale','{}')")
         db.execute("UPDATE settings SET value=? WHERE key='owners'",(json.dumps(['DEMO','OTHER']),))
-    stale=app.test_client();stale.post('/auth/demo')
+    stale=app.test_client();acknowledge(stale);stale.post('/auth/demo')
     body={'confirmation':'RESTORE','backup':(BytesIO(response.data),'backup.sqlite')}
     restored=c.post('/admin/database/restore',data=body,content_type='multipart/form-data')
     assert restored.status_code==302 and restored.location=='/'
@@ -135,6 +144,7 @@ def test_owner_database_backup_and_full_restore(system):
     assert stale.get('/api/orders').status_code==401
     assert other.get('/admin/access').status_code==302
     assert c.get('/admin/access').status_code==302
+    acknowledge(stale)
     assert stale.post('/auth/demo').status_code==302
     assert stale.get('/admin/access').status_code==200
 
@@ -173,6 +183,11 @@ def test_expired_session_redirects_pages_and_preserves_api_errors(system):
         assert response.status_code==302 and response.location=='/'
     response=c.post('/admin/access',data={'csrf_token':token,'subject':'DEMO','action':'block'})
     assert response.status_code==302 and response.location=='/'
+    response=c.get('/')
+    assert response.status_code==302 and response.location.startswith('/declaration?')
+    declaration=c.get(response.location)
+    token=re.search(rb'name="csrf_token" value="([^"]+)"',declaration.data).group(1).decode()
+    assert c.post('/declaration',data=dict(employee='yes',limits='yes',payment='yes',disclaimer='yes',csrf_token=token)).status_code==302
     home=c.get('/').get_data(as_text=True)
     assert 'Your session has ended. Please sign in again.' in home
     for response in [
@@ -486,7 +501,6 @@ def test_distinct_products_across_orders(system):
     assert buy(c).status_code==201
     assert buy(c,sku='BA003414',key='22345678-1234-1234-1234-123456789012').status_code==400
 
-<<<<<<< HEAD
 @pytest.mark.parametrize('limits,error',[
     ({'max_spend_cents':736000},'spending limit'),
     ({'max_total_quantity':2},'Total quantity limit'),
@@ -531,22 +545,22 @@ def test_declaration_gates_access_and_preserves_destination(system):
     assert response.status_code==302 and response.location.startswith('/declaration?')
     page=c.get(response.location)
     assert b'CBL Staff Shop' in page.data and b'waive their right to an appeal' in page.data
-    assert c.get('/api/sales').status_code==403
+    assert c.get('/api/sales').status_code==401
     assert c.post('/auth/demo').status_code==403
     assert c.post('/declaration',data={'employee':'yes'}).status_code==400
-    assert c.get('/api/sales').status_code==403
+    assert c.get('/api/sales').status_code==401
     response=c.post('/declaration',data=dict(employee='yes',limits='yes',payment='yes',disclaimer='yes',next='/login?from=shop'))
     assert response.status_code==302 and response.location=='/login?from=shop'
     assert c.post('/auth/demo').status_code==302
     assert c.get('/api/sales').status_code==200
     c.post('/logout')
-    assert c.get('/api/sales').status_code==403
+    assert c.get('/api/sales').status_code==401
 
 def test_declaration_rejects_external_redirects(system):
     app,_=system;c=app.test_client()
     response=c.post('/declaration',data=dict(employee='yes',limits='yes',payment='yes',disclaimer='yes',next='//example.com'))
     assert response.location=='/'
-=======
+
 @pytest.mark.parametrize('limits,items,message',[
     (dict(max_spend_cents=368000),[dict(sku='AA583001',uom='Case',quantity=2)],'spending limit'),
     (dict(max_total_quantity=1),[dict(sku='AA583001',uom='Case',quantity=2)],'Total quantity limit'),
@@ -588,7 +602,6 @@ def test_submission_rechecks_sale_changed_during_request(system,monkeypatch):
     response=c.post('/api/orders',json=request)
     assert response.status_code==400 and 'Review and authorize again' in response.json['error']
     assert c.get('/api/orders').json==[]
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
 
 def test_bad_units_quantities_and_price_change(system):
     app,c=system;seed(app);sale(c)
@@ -597,31 +610,6 @@ def test_bad_units_quantities_and_price_change(system):
     r=c.post('/api/orders',json=dict(request_id='12345678-1234-1234-1234-123456789012',sale_id='test-sale',items=[dict(sku='AA583001',uom='Case',quantity=1)],location='Head Office',authorize=True,quoted_total_cents=1))
     assert r.status_code==400
 
-<<<<<<< HEAD
-def test_bootstrap_requires_verified_marlon(system,monkeypatch,tmp_path):
-    app,c=system;app.config['DEMO']=False
-    roster=tmp_path/'roster.json';roster.write_text(json.dumps([dict(sub='marlon',name='Marlon Lewis',email='marlonl@cbljm.co',active=True,permanent=True,employee_id='M',location='Head Office')]))
-    monkeypatch.setenv('ELIGIBLE_EMPLOYEES_FILE',str(roster))
-    # Demo mode is captured at app construction: build a separate live app.
-    monkeypatch.setenv('APP_MODE','live');monkeypatch.setenv('SECRET_KEY','a'*64)
-    live=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'live.sqlite'),'SESSION_FILE_DIR':str(tmp_path/'live-sessions')});lc=live.test_client();acknowledge(lc)
-    live.extensions['bamboohr'].employee=lambda employee_id:json.loads(roster.read_text())[0]
-    live.extensions['bamboohr'].eligible_users=lambda:json.loads(roster.read_text())
-    live.extensions['bamboohr'].admin_candidates=lambda:json.loads(roster.read_text())
-    with lc.session_transaction() as sess:sess['user']=json.loads(roster.read_text())[0]
-    assert lc.get('/setup').status_code==403
-    with lc.session_transaction() as sess:sess['verified_email']='wrong@example.com'
-    assert lc.post('/setup',data={'token':'test-token','admins':'marlon'}).status_code==403
-    with lc.session_transaction() as sess:sess['verified_email']='marlonl@cbljm.co'
-    assert lc.get('/setup').status_code==200
-    assert lc.post('/setup',data={'token':'wrong','admins':'marlon'}).status_code==403
-    assert lc.post('/setup',data={'token':'test-token'}).status_code==400
-    assert lc.post('/setup',data={'token':'test-token','admins':'marlon'}).status_code==302
-    assert lc.post('/setup',data={'token':'test-token','admins':'marlon'}).status_code==409
-
-
-=======
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
 def test_collection_dashboard_and_export(system):
     from io import BytesIO
     from openpyxl import load_workbook
@@ -831,7 +819,7 @@ def test_sale_window_boundaries(system,monkeypatch):
 
 def test_csrf_is_required(tmp_path,monkeypatch):
     monkeypatch.setenv('APP_MODE','demo')
-    app=create_app({'TESTING':True,'DB':str(tmp_path/'csrf.sqlite'),'SESSION_FILE_DIR':str(tmp_path/'sessions')})
+    app=create_app({'TESTING':True,'DB':str(tmp_path/'csrf.sqlite'),'SESSION_CACHE_DIR':str(tmp_path/'sessions')})
     c=app.test_client()
     assert c.post('/auth/demo').status_code==400
     assert acknowledge(c).status_code==400
@@ -1047,7 +1035,7 @@ def test_concurrent_payroll_entries_cannot_overpay(system):
     app,c=system;seed(app);sale(c);order=buy(c).json
     url='/admin/orders/'+order['id']+'/payroll-payments'
     def submit(reference):
-        client=app.test_client();client.post('/auth/demo')
+        client=app.test_client();acknowledge(client);client.post('/auth/demo')
         return client.post(url,json=dict(action='record',amount_cents=order['total_cents'],date=order['order_date'][:10],reference=reference)).status_code
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(submit,['one','two']))==[200,400]

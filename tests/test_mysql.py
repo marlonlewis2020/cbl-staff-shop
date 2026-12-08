@@ -41,7 +41,7 @@ def mysql_system(tmp_path, monkeypatch):
         monkeypatch.setenv('APP_MODE', 'demo')
         monkeypatch.setenv('DATABASE_PATH', str(tmp_path / 'unused.sqlite'))
         app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': url,
-                          'SESSION_FILE_DIR': str(tmp_path / 'sessions')})
+                          'SESSION_CACHE_DIR': str(tmp_path / 'sessions')})
         with connect(url) as db:
             db.execute("INSERT INTO settings VALUES('admins',?)", (json.dumps(['DEMO']),))
             db.execute("INSERT INTO settings VALUES('owners',?)", (json.dumps(['DEMO']),))
@@ -300,7 +300,7 @@ def test_mysql_authentication_notifications_and_utilities(mysql_system, tmp_path
     monkeypatch.setenv('MASTER_EMAIL', 'owner@example.test')
     monkeypatch.setenv('MASTER_VERIFICATION_CODE', 'test-master-code')
     app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': url,
-                      'SESSION_FILE_DIR': str(tmp_path / 'live-sessions')})
+                      'SESSION_CACHE_DIR': str(tmp_path / 'live-sessions')})
     user = dict(sub='bamboo:test:1', bamboo_id='1', employee_id='1', name='Test Owner',
                 email='owner@example.test', location='Head Office', active=True, permanent=True,
                 hire_date='2020-01-01')
@@ -331,7 +331,7 @@ def test_sqlite_export_and_mysql_import(mysql_system, tmp_path):
     _, client, url = mysql_system
     path = tmp_path / 'source.sqlite'
     source_app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': str(path),
-                             'SESSION_FILE_DIR': str(tmp_path / 'sqlite-sessions')})
+                             'SESSION_CACHE_DIR': str(tmp_path / 'sqlite-sessions')})
     source_client = source_app.test_client()
     source_client.post('/auth/demo')
     with sqlite3.connect(path) as db:
@@ -376,7 +376,7 @@ def test_export_rejects_bad_keys_without_leaving_partial_file(tmp_path, monkeypa
     monkeypatch.setenv('APP_MODE', 'demo')
     path = tmp_path / 'source.sqlite'
     create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False, 'DB': str(path),
-                'SESSION_FILE_DIR': str(tmp_path / 'sessions')})
+                'SESSION_CACHE_DIR': str(tmp_path / 'sessions')})
     with sqlite3.connect(path) as db:
         db.execute('INSERT INTO sales VALUES(?,?)', ('x' * 256, '{}'))
     output = tmp_path / 'migration.sql'

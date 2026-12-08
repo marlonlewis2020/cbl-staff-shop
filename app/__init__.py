@@ -3,14 +3,11 @@ from itsdangerous import URLSafeTimedSerializer, BadSignature
 from pathlib import Path
 from datetime import timedelta, date, datetime
 from functools import wraps
-<<<<<<< HEAD
 from urllib.parse import urlsplit, urlencode
-from flask import Flask, session, request, jsonify, render_template, redirect, abort, send_file, flash
-=======
-from flask import Flask, session, request, jsonify, render_template, redirect, abort, send_file, flash, url_for
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
+from flask import Flask, session, request, jsonify, render_template, redirect, abort, send_file, flash, url_for, has_request_context
 from flask_wtf.csrf import CSRFProtect
 from flask_session import Session
+from cachelib import FileSystemCache
 from dotenv import load_dotenv
 from .domain import LOCATIONS, SALE_CATEGORIES, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category, pack_prices
 from .database import connect, database_path, initialize_postgres, initialize_mysql, postgres, mysql, external
@@ -23,8 +20,9 @@ def create_app(test_config=None):
     app=Flask(__name__); demo=os.getenv('APP_MODE','demo')=='demo'
     secret=os.getenv('SECRET_KEY')
     if not demo and (not secret or len(secret)<32): raise RuntimeError('Set SECRET_KEY to 32+ random characters.')
-    app.config.update(SECRET_KEY=secret or secrets.token_hex(32),DEMO=demo,SESSION_TYPE='filesystem',SESSION_FILE_DIR=str(ROOT/'instance/sessions'),SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE')=='true',PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),DB=database_path(os.getenv('DATABASE_PATH','instance/orders.sqlite'),ROOT))
+    app.config.update(SECRET_KEY=secret or secrets.token_hex(32),DEMO=demo,SESSION_TYPE='cachelib',SESSION_CACHE_DIR=str(ROOT/'instance/sessions'),SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE')=='true',PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),DB=database_path(os.getenv('DATABASE_PATH','instance/orders.sqlite'),ROOT))
     if test_config:app.config.update(test_config)
+    app.config['SESSION_CACHELIB']=FileSystemCache(app.config['SESSION_CACHE_DIR'],threshold=500,mode=0o600)
     if postgres(app.config['DB']):initialize_postgres(app.config['DB'])
     elif mysql(app.config['DB']):initialize_mysql(app.config['DB'])
     else:Path(app.config['DB']).parent.mkdir(parents=True,exist_ok=True)
@@ -97,39 +95,18 @@ def create_app(test_config=None):
             if limits.get('max_quantity') and sum(l['quantity'] for l in matching)>limits['max_quantity']:raise ValueError('Product quantity limit exceeded for '+sku)
             if limits.get('max_cost_cents') and sum(l['total_cents'] for l in matching)>limits['max_cost_cents']:raise ValueError('Product spending limit exceeded for '+sku)
     def current_catalog():
-<<<<<<< HEAD
-        with sqlite3.connect(app.config['DB']) as db:return {r[0]:dict(json.loads(r[1]),category=product_category(json.loads(r[1]))) for r in db.execute('SELECT sku,payload FROM products WHERE deleted=0')}
-    def check_sale_limits(db,user,sale,lines,total):
-        previous=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? AND campaign=?',(user['sub'],sale['id']))]
-        previous=[o for o in previous if not o.get('deleted_at') or o.get('deletion_requires_reconciliation')]
-        used=sum(o['total_cents'] for o in previous)
-        if sale['max_spend_cents'] and total+used>sale['max_spend_cents']:raise ValueError('Your spending limit for this sale would be exceeded.')
-        combined=[l for order in previous for l in order['lines']]+lines
-        if sale['max_distinct_products'] and len({l['sku'] for l in combined})>sale['max_distinct_products']:raise ValueError('Distinct-product limit for this sale would be exceeded.')
-        if sale['max_total_quantity'] and sum(l['quantity'] for l in combined)>sale['max_total_quantity']:raise ValueError('Total quantity limit for this sale would be exceeded.')
-        for line in lines:
-            if sale['allowed_skus'] and line['sku'] not in sale['allowed_skus']:raise ValueError('A selected product is not included in this sale.')
-        for sku,limits in sale['product_limits'].items():
-            matching=[l for l in combined if l['sku']==sku]
-            if limits.get('max_quantity') and sum(l['quantity'] for l in matching)>limits['max_quantity']:raise ValueError('Product quantity limit exceeded for '+sku)
-            if limits.get('max_cost_cents') and sum(l['total_cents'] for l in matching)>limits['max_cost_cents']:raise ValueError('Product spending limit exceeded for '+sku)
-    def admins():
-        with sqlite3.connect(app.config['DB']) as db:
-            r=db.execute("SELECT value FROM settings WHERE key='admins'").fetchone()
-=======
         with connect(app.config['DB']) as db:
             products=[json.loads(r[0]) for r in db.execute('SELECT payload FROM products WHERE deleted=0')]
         return {p['sku']:dict(p,category=product_category(p),prices=pack_prices(p['prices'])) for p in products}
     def role_list(key):
         with connect(app.config['DB']) as db:
             r=db.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
             return json.loads(r[0]) if r else []
     def owners():return role_list('owners')
     def admins():return list(set(role_list('admins')) | set(owners()))
     @app.context_processor
     def navigation_context():
-        user=session.get('user')
+        user=session.get('user') if has_request_context() else None
         return dict(navigation_is_admin=bool(user and user.get('sub') in admins()))
     def roster():
         if demo:return [dict(sub='DEMO',name='Alex Morgan',employee_id='DEMO-1042',email='alex@example.com',location='Head Office',active=True,permanent=True)]
@@ -204,11 +181,7 @@ def create_app(test_config=None):
     @app.post('/auth/demo')
     def demo_login():
         if not demo:abort(404)
-<<<<<<< HEAD
-        declaration_version=session.get('declaration_version');session.clear();session['declaration_version']=declaration_version;session['user']={'sub':'DEMO','employee_id':'DEMO-1042','name':'Alex Morgan','location':'Head Office','active':True,'permanent':True};session.permanent=True
-=======
-        session.clear();session['user']={'sub':'DEMO','employee_id':'DEMO-1042','name':'Alex Morgan','location':'Head Office','active':True,'permanent':True};session['db_generation']=session_generation(app.config['DB']);session.permanent=True
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
+        declaration_version=session.get('declaration_version');session.clear();session['declaration_version']=declaration_version;session['user']={'sub':'DEMO','employee_id':'DEMO-1042','name':'Alex Morgan','location':'Head Office','active':True,'permanent':True};session['db_generation']=session_generation(app.config['DB']);session.permanent=True
         flash('Demo session opened.','success')
         return redirect('/')
     @app.post('/logout')
@@ -236,14 +209,8 @@ def create_app(test_config=None):
             sale=sale_for(data.get('sale_id'))
             check_tenure(u,sale,now().date())
             lines,total=quote(data.get('items'),sale_catalog(sale))
-<<<<<<< HEAD
-            terms=payment_terms(sale,data.get('payment_method'),total)
-            if data.get('check_limits') is True:
-                with sqlite3.connect(app.config['DB']) as db:check_sale_limits(db,u,sale,lines,total)
-=======
             terms=payment_terms(sale,data.get('payment_method'),total,u['name'])
             with connect(app.config['DB']) as db:validate_sale_limits(db,u,sale,lines,total)
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
             return jsonify(quote_token=signer.dumps(review_digest(lines,sale,terms)),lines=lines,total_cents=total,payment_method=terms['method'],payment_label=terms['label'],authorization=terms['authorization'],schedule=terms['schedule'])
         except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
     @app.post('/api/orders')
@@ -284,13 +251,9 @@ def create_app(test_config=None):
                 if old:
                     if old[0]!=u['sub']:abort(403)
                     return jsonify(json.loads(old[1]))
-<<<<<<< HEAD
-                check_sale_limits(db,u,sale,lines,total)
-=======
                 current=db.execute('SELECT payload FROM sales WHERE id=?',(sale['id'],)).fetchone()
                 if not current or json.loads(current[0])!=sale:raise ValueError('Sale or prices changed. Review and authorize again.')
                 validate_sale_limits(db,u,sale,lines,total)
->>>>>>> 70f6e712acfd7f890dbda1508bfce03eaaddf847
                 db.execute('INSERT INTO orders(id,employee,campaign,total,payload,sync_status) VALUES(?,?,?,?,?,?)',(key,u['sub'],sale['id'],total,json.dumps(payload),'demo' if demo else 'pending'))
             if not demo:
                 from .invoice_email import deliver_invoice
