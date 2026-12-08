@@ -1,6 +1,7 @@
 import sqlite3
 import pytest
 from app import create_app
+from test_app import acknowledge
 
 @pytest.fixture
 def login_system(tmp_path,monkeypatch):
@@ -13,7 +14,8 @@ def login_system(tmp_path,monkeypatch):
         if email!=user['email']:raise ValueError('not eligible')
         return dict(user)
     b.find_email=find;b.employee=lambda id:dict(user);b.eligible_users=lambda:[dict(user)];b.admin_candidates=lambda:[dict(user)]
-    return app,app.test_client(),delivered,user
+    client=app.test_client();acknowledge(client)
+    return app,client,delivered,user
 
 def request_code(c):return c.post('/auth/email/request',data={'email':'marlonl@cbljm.co'})
 
@@ -53,7 +55,8 @@ def test_delivery_failure_revocation_and_email_change(login_system):
 
 def test_code_bound_to_browser(login_system):
     a,c,sent,u=login_system;request_code(c)
-    assert a.test_client().post('/auth/email/verify',data={'code':sent[0][1]}).status_code==400
+    other=a.test_client();acknowledge(other)
+    assert other.post('/auth/email/verify',data={'code':sent[0][1]}).status_code==400
     assert c.post('/auth/email/verify',data={'code':sent[0][1]}).status_code==302
 
 def test_no_fallback_when_bamboo_unavailable(login_system):

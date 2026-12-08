@@ -77,6 +77,6 @@ def register_email_auth(app,bamboo):
                     except Exception as error:app.logger.warning('BambooHR verification recheck failed [%s]; access denied.',failure_code(error))
                     db.execute('UPDATE login_codes SET consumed=1 WHERE id=?',(cid,))
         if not user:return render_template('login.html',stage='verify',error='Code invalid, expired or unavailable. Request a new code if needed.'),400
-        session.clear();session['user']=user;session['verified_email']=user['email'];app.session_interface.regenerate(session);session.permanent=True
+        declaration_version=session.get('declaration_version');session.clear();session['declaration_version']=declaration_version;session['user']=user;session['verified_email']=user['email'];app.session_interface.regenerate(session);session.permanent=True
         flash('Signed in successfully.','success')
         return redirect('/')

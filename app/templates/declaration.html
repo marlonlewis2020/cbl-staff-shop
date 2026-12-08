@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#143e32">
+  <title>Employee declaration · CBL Staff Shop</title>
+  <link rel="stylesheet" href="/static/shop.css">
+  <link rel="stylesheet" href="/static/brand-theme.css">
+  <link rel="stylesheet" href="/static/declaration.css">
+</head>
+<body class="declaration-page">
+  <div class="declaration-background" aria-hidden="true">
+    <div class="declaration-ribbon">CELEBRATION BRANDS LIMITED <span>A Red Stripe and Pepsi company</span></div>
+    <div class="declaration-background-copy"><span>THE STAFF SHOP</span><strong>Your favourites.<br>More to celebrate.</strong></div>
+  </div>
+  <main class="declaration-overlay">
+    <section class="declaration-card" role="dialog" aria-modal="true" aria-labelledby="declaration-title" aria-describedby="declaration-intro">
+      <div class="declaration-top">
+        <img src="/static/brand/cbl-official-logo.png" alt="Celebration Brands Limited">
+        <span>THE STAFF SHOP <b>·</b> EMPLOYEE ACCESS</span>
+      </div>
+      <div class="declaration-content">
+        <div class="declaration-eyebrow"><span></span> A LITTLE MORE TO CELEBRATE</div>
+        <h1 id="declaration-title">Made for our team.<br><em>Made for you.</em></h1>
+        <p id="declaration-intro">The CBL Staff Shop is for Celebration Brands Limited employees only. Please read and acknowledge each point before continuing.</p>
+        <form action="/declaration" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ destination }}">
+          <fieldset>
+            <legend>Employee declaration</legend>
+            <label class="declaration-point"><input type="checkbox" name="employee" value="yes" required autofocus><span><strong>Employee access</strong>I understand that this shop is for CBL employees only and that eligibility is verified.</span></label>
+            <label class="declaration-point"><input type="checkbox" name="limits" value="yes" required><span><strong>Sale limits</strong>My orders in the same sale count together toward its spending, quantity, distinct-product and product-specific limits.</span></label>
+            <label class="declaration-point"><input type="checkbox" name="payment" value="yes" required><span><strong>Orders &amp; payment</strong>Orders are subject to approval and stock availability. I will review and authorize the applicable payment terms for each order.</span></label>
+            <label class="declaration-point declaration-disclaimer"><input type="checkbox" name="disclaimer" value="yes" required><span><strong>Disclaimer</strong>Employees found to be in breach of the expected terms of the shop waive their right to an appeal.</span></label>
+          </fieldset>
+          {% if error %}<p class="declaration-error" role="alert">{{ error }}</p>{% endif %}
+          <button type="submit" class="declaration-submit">I acknowledge &amp; continue <span aria-hidden="true">↗</span></button>
+          <p class="declaration-footnote">Please acknowledge all points to enter the shop.</p>
+        </form>
+      </div>
+      <div class="declaration-bottom"><span>YOUR BRANDS. YOUR STAFF SHOP.</span><span>CBL <b>●</b></span></div>
+    </section>
+  </main>
+</body>
+</html>

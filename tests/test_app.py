@@ -8,8 +8,11 @@ def system(tmp_path,monkeypatch):
     monkeypatch.setenv('APP_MODE','demo')
     monkeypatch.setenv('BOOTSTRAP_TOKEN','test-token')
     app=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'db.sqlite'),'SESSION_FILE_DIR':str(tmp_path/'sessions')})
-    c=app.test_client();c.post('/auth/demo')
+    c=app.test_client();acknowledge(c);c.post('/auth/demo')
     return app,c
+
+def acknowledge(c):
+    return c.post('/declaration',data=dict(employee='yes',limits='yes',payment='yes',disclaimer='yes'))
 
 def seed(app):
     with sqlite3.connect(app.config['DB']) as db:db.execute("INSERT INTO settings VALUES('admins','[\"DEMO\"]')")
@@ -35,7 +38,7 @@ def test_catalog_and_access(system):
     assert c.get('/admin').status_code==403
     assert c.get('/setup').status_code==403
     assert c.post('/setup',data={'token':'test-token','admins':'DEMO'}).status_code==403
-    c.post('/logout');assert c.get('/api/catalog').status_code==401
+    c.post('/logout');acknowledge(c);assert c.get('/api/catalog').status_code==401
 
 def test_admin_crud(system):
     app,c=system;seed(app)
@@ -69,6 +72,66 @@ def test_distinct_products_across_orders(system):
     assert buy(c).status_code==201
     assert buy(c,sku='BA003414',key='22345678-1234-1234-1234-123456789012').status_code==400
 
+@pytest.mark.parametrize('limits,error',[
+    ({'max_spend_cents':736000},'spending limit'),
+    ({'max_total_quantity':2},'Total quantity limit'),
+    ({'product_limits':{'AA583001':{'max_quantity':2}}},'Product quantity limit'),
+    ({'product_limits':{'AA583001':{'max_cost_cents':736000}}},'Product spending limit'),
+])
+def test_multiple_orders_share_sale_limits(system,limits,error):
+    app,c=system;seed(app);sale(c,**limits)
+    assert buy(c).status_code==201
+    assert buy(c,key='22345678-1234-1234-1234-123456789012').status_code==201
+    rejected=buy(c,key='32345678-1234-1234-1234-123456789012')
+    assert rejected.status_code==400 and error in rejected.json['error']
+    assert len(c.get('/api/orders').json)==2
+
+def test_review_checks_limits_again_and_submission_handles_changed_usage(system):
+    app,c=system;seed(app);sale(c,max_total_quantity=1)
+    items=[dict(sku='AA583001',uom='Case',quantity=1)]
+    review=c.post('/api/quote',json=dict(sale_id='test-sale',items=items,check_limits=True))
+    assert review.status_code==200
+    assert buy(c).status_code==201
+    response=c.post('/api/quote',json=dict(sale_id='test-sale',items=items,check_limits=True))
+    assert response.status_code==400 and 'Total quantity limit' in response.json['error']
+    response=c.post('/api/orders',json=dict(request_id='22345678-1234-1234-1234-123456789012',sale_id='test-sale',items=items,location='Head Office',authorize=True,quote_token=review.json['quote_token'],quoted_total_cents=review.json['total_cents']))
+    assert response.status_code==400 and 'Total quantity limit' in response.json['error']
+
+def test_sale_limits_are_per_employee_and_sale(system):
+    app,c=system;seed(app);sale(c,max_total_quantity=1)
+    assert buy(c).status_code==201
+    with c.session_transaction() as sess:sess['user']=dict(sess['user'],sub='OTHER',employee_id='OTHER')
+    assert buy(c,key='22345678-1234-1234-1234-123456789012').status_code==201
+    with c.session_transaction() as sess:sess['user']=dict(sess['user'],sub='DEMO',employee_id='DEMO-1042')
+    sale(c,id='second-sale',max_total_quantity=1)
+    items=[dict(sku='AA583001',uom='Case',quantity=1)]
+    review=c.post('/api/quote',json=dict(sale_id='second-sale',items=items,check_limits=True))
+    assert review.status_code==200
+    result=c.post('/api/orders',json=dict(request_id='32345678-1234-1234-1234-123456789012',sale_id='second-sale',items=items,location='Head Office',authorize=True,quote_token=review.json['quote_token'],quoted_total_cents=review.json['total_cents']))
+    assert result.status_code==201
+
+def test_declaration_gates_access_and_preserves_destination(system):
+    app,_=system;c=app.test_client()
+    response=c.get('/login?from=shop')
+    assert response.status_code==302 and response.location.startswith('/declaration?')
+    page=c.get(response.location)
+    assert b'CBL Staff Shop' in page.data and b'waive their right to an appeal' in page.data
+    assert c.get('/api/sales').status_code==403
+    assert c.post('/auth/demo').status_code==403
+    assert c.post('/declaration',data={'employee':'yes'}).status_code==400
+    assert c.get('/api/sales').status_code==403
+    response=c.post('/declaration',data=dict(employee='yes',limits='yes',payment='yes',disclaimer='yes',next='/login?from=shop'))
+    assert response.status_code==302 and response.location=='/login?from=shop'
+    assert c.post('/auth/demo').status_code==302
+    assert c.get('/api/sales').status_code==200
+    c.post('/logout')
+    assert c.get('/api/sales').status_code==403
+
+def test_declaration_rejects_external_redirects(system):
+    app,_=system;c=app.test_client()
+    response=c.post('/declaration',data=dict(employee='yes',limits='yes',payment='yes',disclaimer='yes',next='//example.com'))
+    assert response.location=='/'
+
 def test_bad_units_quantities_and_price_change(system):
     app,c=system;seed(app);sale(c)
     assert buy(c,uom='Bottle').status_code==400
@@ -82,7 +145,7 @@ def test_bootstrap_requires_verified_marlon(system,monkeypatch,tmp_path):
     monkeypatch.setenv('ELIGIBLE_EMPLOYEES_FILE',str(roster))
     # Demo mode is captured at app construction: build a separate live app.
     monkeypatch.setenv('APP_MODE','live');monkeypatch.setenv('SECRET_KEY','a'*64)
-    live=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'live.sqlite'),'SESSION_FILE_DIR':str(tmp_path/'live-sessions')});lc=live.test_client()
+    live=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'DB':str(tmp_path/'live.sqlite'),'SESSION_FILE_DIR':str(tmp_path/'live-sessions')});lc=live.test_client();acknowledge(lc)
     live.extensions['bamboohr'].employee=lambda employee_id:json.loads(roster.read_text())[0]
     live.extensions['bamboohr'].eligible_users=lambda:json.loads(roster.read_text())
     live.extensions['bamboohr'].admin_candidates=lambda:json.loads(roster.read_text())
@@ -140,7 +203,13 @@ def test_sale_window_boundaries(system,monkeypatch):
 def test_csrf_is_required(tmp_path,monkeypatch):
     monkeypatch.setenv('APP_MODE','demo')
     app=create_app({'TESTING':True,'DB':str(tmp_path/'csrf.sqlite'),'SESSION_FILE_DIR':str(tmp_path/'sessions')})
-    assert app.test_client().post('/auth/demo').status_code==400
+    c=app.test_client()
+    assert c.post('/auth/demo').status_code==400
+    assert acknowledge(c).status_code==400
+    import re
+    page=c.get('/declaration')
+    token=re.search(rb'name="csrf_token" value="([^"]+)"',page.data).group(1).decode()
+    assert c.post('/declaration',data=dict(employee='yes',limits='yes',payment='yes',disclaimer='yes',csrf_token=token)).status_code==302
 
 
 @pytest.mark.parametrize('months',range(1,7))

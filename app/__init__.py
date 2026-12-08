@@ -3,12 +3,15 @@ from itsdangerous import URLSafeTimedSerializer, BadSignature
 from pathlib import Path
 from datetime import timedelta, date, datetime
 from functools import wraps
+from urllib.parse import urlsplit, urlencode
 from flask import Flask, session, request, jsonify, render_template, redirect, abort, send_file, flash
 from flask_wtf.csrf import CSRFProtect
 from flask_session import Session
 from dotenv import load_dotenv
 from .domain import LOCATIONS, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category
 ROOT=Path(__file__).resolve().parent.parent
+DECLARATION_VERSION='2026-12-employee-shop-1'
+DECLARATION_POINTS=('employee','limits','payment','disclaimer')
 
 def create_app(test_config=None):
     load_dotenv(ROOT/'.env')
@@ -49,6 +52,20 @@ def create_app(test_config=None):
         return {sku:item for sku,item in items.items() if product_in_sale(item,sale)}
     def current_catalog():
         with sqlite3.connect(app.config['DB']) as db:return {r[0]:dict(json.loads(r[1]),category=product_category(json.loads(r[1]))) for r in db.execute('SELECT sku,payload FROM products WHERE deleted=0')}
+    def check_sale_limits(db,user,sale,lines,total):
+        previous=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? AND campaign=?',(user['sub'],sale['id']))]
+        previous=[o for o in previous if not o.get('deleted_at') or o.get('deletion_requires_reconciliation')]
+        used=sum(o['total_cents'] for o in previous)
+        if sale['max_spend_cents'] and total+used>sale['max_spend_cents']:raise ValueError('Your spending limit for this sale would be exceeded.')
+        combined=[l for order in previous for l in order['lines']]+lines
+        if sale['max_distinct_products'] and len({l['sku'] for l in combined})>sale['max_distinct_products']:raise ValueError('Distinct-product limit for this sale would be exceeded.')
+        if sale['max_total_quantity'] and sum(l['quantity'] for l in combined)>sale['max_total_quantity']:raise ValueError('Total quantity limit for this sale would be exceeded.')
+        for line in lines:
+            if sale['allowed_skus'] and line['sku'] not in sale['allowed_skus']:raise ValueError('A selected product is not included in this sale.')
+        for sku,limits in sale['product_limits'].items():
+            matching=[l for l in combined if l['sku']==sku]
+            if limits.get('max_quantity') and sum(l['quantity'] for l in matching)>limits['max_quantity']:raise ValueError('Product quantity limit exceeded for '+sku)
+            if limits.get('max_cost_cents') and sum(l['total_cents'] for l in matching)>limits['max_cost_cents']:raise ValueError('Product spending limit exceeded for '+sku)
     def admins():
         with sqlite3.connect(app.config['DB']) as db:
             r=db.execute("SELECT value FROM settings WHERE key='admins'").fetchone()
@@ -88,12 +105,35 @@ def create_app(test_config=None):
         response.headers['Referrer-Policy'] = 'same-origin'
         # response.headers['Referrer-Policy']='no-referrer'
         return response
+    def declaration_destination(value):
+        if not value or not value.startswith('/') or value.startswith('//') or '\\' in value or any(ord(c)<32 for c in value):return '/'
+        parsed=urlsplit(value)
+        return value if not parsed.scheme and not parsed.netloc else '/'
+    @app.before_request
+    def require_declaration():
+        if request.endpoint in ('static','declaration') or request.path.startswith('/.well-known/'):return
+        if session.get('declaration_version')==DECLARATION_VERSION:return
+        if request.method in ('GET','HEAD') and not request.path.startswith('/api/'):
+            destination=request.full_path if request.query_string else request.path
+            return redirect('/declaration?'+urlencode({'next':destination}))
+        if request.is_json or request.path.startswith('/api/'):return jsonify(error='Read and acknowledge the employee declaration before accessing the shop.'),403
+        abort(403,description='Read and acknowledge the employee declaration before accessing the shop.')
+    @app.route('/declaration',methods=['GET','POST'])
+    def declaration():
+        destination=declaration_destination(request.values.get('next','/'))
+        if request.method=='POST':
+            if not all(request.form.get(point)=='yes' for point in DECLARATION_POINTS):
+                return render_template('declaration.html',destination=destination,error='Please acknowledge each point to continue.'),400
+            session['declaration_version']=DECLARATION_VERSION
+            return redirect(destination)
+        if session.get('declaration_version')==DECLARATION_VERSION:return redirect(destination)
+        return render_template('declaration.html',destination=destination)
     @app.get('/')
     def home():return render_template('shop.html',demo=demo,user=session.get('user'),locations=LOCATIONS,configured=bool(admins()),is_admin=session.get('user',{}).get('sub') in admins())
     @app.post('/auth/demo')
     def demo_login():
         if not demo:abort(404)
-        session.clear();session['user']={'sub':'DEMO','employee_id':'DEMO-1042','name':'Alex Morgan','location':'Head Office','active':True,'permanent':True};session.permanent=True
+        declaration_version=session.get('declaration_version');session.clear();session['declaration_version']=declaration_version;session['user']={'sub':'DEMO','employee_id':'DEMO-1042','name':'Alex Morgan','location':'Head Office','active':True,'permanent':True};session.permanent=True
         flash('Demo session opened.','success')
         return redirect('/')
     @app.post('/logout')
@@ -122,6 +162,8 @@ def create_app(test_config=None):
             check_tenure(u,sale,now().date())
             lines,total=quote(data.get('items'),sale_catalog(sale))
             terms=payment_terms(sale,data.get('payment_method'),total)
+            if data.get('check_limits') is True:
+                with sqlite3.connect(app.config['DB']) as db:check_sale_limits(db,u,sale,lines,total)
             return jsonify(quote_token=signer.dumps(review_digest(lines,sale,terms)),lines=lines,total_cents=total,payment_method=terms['method'],payment_label=terms['label'],authorization=terms['authorization'],schedule=terms['schedule'])
         except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
     @app.post('/api/orders')
@@ -153,19 +195,7 @@ def create_app(test_config=None):
                 if old:
                     if old[0]!=u['sub']:abort(403)
                     return jsonify(json.loads(old[1]))
-                previous=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? AND campaign=?',(u['sub'],sale['id']))]
-                previous=[o for o in previous if not o.get('deleted_at') or o.get('deletion_requires_reconciliation')]
-                used=sum(o['total_cents'] for o in previous)
-                if sale['max_spend_cents'] and total+used>sale['max_spend_cents']:raise ValueError('Your spending limit for this sale would be exceeded.')
-                combined=[l for order in previous for l in order['lines']]+lines
-                if sale['max_distinct_products'] and len({l['sku'] for l in combined})>sale['max_distinct_products']:raise ValueError('Distinct-product limit for this sale would be exceeded.')
-                if sale['max_total_quantity'] and sum(l['quantity'] for l in combined)>sale['max_total_quantity']:raise ValueError('Total quantity limit for this sale would be exceeded.')
-                for line in lines:
-                    if sale['allowed_skus'] and line['sku'] not in sale['allowed_skus']:raise ValueError('A selected product is not included in this sale.')
-                for sku,limits in sale['product_limits'].items():
-                    matching=[l for l in combined if l['sku']==sku]
-                    if limits.get('max_quantity') and sum(l['quantity'] for l in matching)>limits['max_quantity']:raise ValueError('Product quantity limit exceeded for '+sku)
-                    if limits.get('max_cost_cents') and sum(l['total_cents'] for l in matching)>limits['max_cost_cents']:raise ValueError('Product spending limit exceeded for '+sku)
+                check_sale_limits(db,u,sale,lines,total)
                 db.execute('INSERT INTO orders(id,employee,campaign,total,payload,sync_status) VALUES(?,?,?,?,?,?)',(key,u['sub'],sale['id'],total,json.dumps(payload),'demo' if demo else 'pending'))
             if not demo:
                 from .invoice_email import deliver_invoice

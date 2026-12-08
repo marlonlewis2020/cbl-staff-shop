@@ -4,6 +4,12 @@ import pytest
 from app import create_app
 from app.domain import now
 from app.sale_notifications import process_next,public_job
+def acknowledged_client(app):
+    client=app.test_client()
+    with client.session_transaction() as session:
+        from app import DECLARATION_VERSION
+        session['declaration_version']=DECLARATION_VERSION
+    return client
 
 @pytest.fixture
 def notices(tmp_path,monkeypatch):
@@ -18,7 +24,7 @@ def notices(tmp_path,monkeypatch):
         return dict(users[bid])
     b=app.extensions['bamboohr'];b.employee=employee;b.eligible_users=lambda:[dict(u) for u in users.values()];b.admin_candidates=lambda:[dict(u) for u in users.values()]
     with sqlite3.connect(app.config['DB']) as db:db.execute("INSERT INTO settings VALUES('admins',?)",(json.dumps([users['123']['sub'],users['234']['sub']]),))
-    c=app.test_client()
+    c=acknowledged_client(app)
     with c.session_transaction() as session:session['user']=dict(users['123']);session['verified_email']=users['123']['email']
     return app,c,users,sent
 
@@ -82,7 +88,7 @@ def pickup_setup(notices,monkeypatch,orders=1):
 def test_pickup_email_groups_orders_and_get_links_do_not_change_state(notices,monkeypatch):
     app,c,users,orders,messages,tokens,jid=pickup_setup(notices,monkeypatch,orders=2)
     assert messages[0]['To']=='marlonl@cbljm.co' and len(tokens)==2
-    anonymous=app.test_client();page=anonymous.get('/pickup-response/'+tokens[0]+'?answer=yes');assert page.status_code==200
+    anonymous=acknowledged_client(app);page=anonymous.get('/pickup-response/'+tokens[0]+'?answer=yes');assert page.status_code==200
     assert all(not o.get('pickup_reported_at') for o in c.get('/api/orders').json)
     r=anonymous.post('/pickup-response/'+tokens[0],data={'answer':'yes'});assert r.status_code==302
     saved=c.get('/api/orders').json;reported=[o for o in saved if o.get('pickup_reported_at')]
@@ -94,7 +100,7 @@ def test_pickup_email_groups_orders_and_get_links_do_not_change_state(notices,mo
 def test_pickup_no_response_dispute_and_admin_reconfirmation(notices,monkeypatch):
     app,c,users,orders,messages,tokens,jid=pickup_setup(notices,monkeypatch)
     oid=orders[0]['id'];c.post('/admin/orders/'+oid,json={'confirm_pickup':True,'collection_signature_reference':'Sheet 1'})
-    anonymous=app.test_client();assert anonymous.post('/pickup-response/'+tokens[0],data={'answer':'no'}).status_code==302
+    anonymous=acknowledged_client(app);assert anonymous.post('/pickup-response/'+tokens[0],data={'answer':'no'}).status_code==302
     saved=c.get('/api/orders').json[0]
     assert saved['pickup_response_answer']=='no' and saved['collection_disputed_at']
     assert 'disputed' in saved['order_status'].lower()
@@ -112,7 +118,7 @@ def test_pickup_reminder_date_url_and_employee_permissions(notices,monkeypatch):
 
 def test_pickup_tokens_expire_and_deleted_orders_cannot_respond(notices,monkeypatch):
     app,c,users,orders,messages,tokens,jid=pickup_setup(notices,monkeypatch,orders=2)
-    anonymous=app.test_client()
+    anonymous=acknowledged_client(app)
     assert anonymous.get('/pickup-response/'+tokens[0]+'tampered').status_code==410
     c.post('/api/orders/'+orders[0]['id']+'/delete',json={})
     # Locate tokens by order rather than relying on email iteration order.
@@ -126,7 +132,7 @@ def test_pickup_tokens_expire_and_deleted_orders_cannot_respond(notices,monkeypa
 
 def test_pickup_post_requires_csrf_and_fresh_employee_email(notices,monkeypatch):
     app,c,users,orders,messages,tokens,jid=pickup_setup(notices,monkeypatch)
-    app.config['WTF_CSRF_ENABLED']=True;anonymous=app.test_client();url='/pickup-response/'+tokens[0]
+    app.config['WTF_CSRF_ENABLED']=True;anonymous=acknowledged_client(app);url='/pickup-response/'+tokens[0]
     page=anonymous.get(url);assert page.status_code==200
     assert anonymous.post(url,data={'answer':'yes'}).status_code==400
     csrf=re.search(rb'name="csrf_token" value="([^"]+)"',page.data).group(1).decode()
@@ -156,7 +162,7 @@ def test_sale_email_details_and_individual_recipient_privacy(notices,monkeypatch
 
 def test_pickup_no_can_be_followed_by_later_in_app_yes(notices,monkeypatch):
     app,c,users,orders,messages,tokens,jid=pickup_setup(notices,monkeypatch)
-    assert app.test_client().post('/pickup-response/'+tokens[0],data={'answer':'no'}).status_code==302
+    assert acknowledged_client(app).post('/pickup-response/'+tokens[0],data={'answer':'no'}).status_code==302
     saved=c.get('/api/orders').json[0];assert saved['pickup_response_answer']=='no'
     assert not saved.get('pickup_reported_at')
     assert c.post('/api/orders/'+orders[0]['id']+'/pickup',json={}).status_code==200
@@ -168,8 +174,8 @@ def test_new_pickup_request_revokes_old_unused_links(notices,monkeypatch):
     r=c.post('/admin/sales/notification-sale/pickup-reminder',json={});assert r.status_code==202
     process_next(app);body=messages[-1].get_body(preferencelist=('html',)).get_content();new=re.findall(r'/pickup-response/([A-Za-z0-9_.-]+)',body)[0]
     assert new!=tokens[0]
-    assert app.test_client().get('/pickup-response/'+tokens[0]).status_code==410
-    assert app.test_client().get('/pickup-response/'+new).status_code==200
+    assert acknowledged_client(app).get('/pickup-response/'+tokens[0]).status_code==410
+    assert acknowledged_client(app).get('/pickup-response/'+new).status_code==200
 
 @pytest.mark.parametrize('action',['share','pickup-reminder'])
 def test_queued_messages_stop_when_saved_sale_changes(notices,action):

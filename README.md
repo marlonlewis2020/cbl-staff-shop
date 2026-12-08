@@ -11,6 +11,7 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 - First-run admin setup restricted to **Marlon Lewis, marlonl@cbljm.co**, with a verified code delivered to the BambooHR work email, an active/permanent employee record in the configured company, and a private setup token. No demo or other employee can run bootstrap. At least one admin must be selected. The first admin list is saved transactionally and cannot be overwritten through setup.
 - Configurable sales: enabled flag, opening/closing timestamps, pickup date, included products, per-employee maximum spend, distinct products, total quantity and optional product-specific quantity/cost limits. Set a dollar limit, a quantity limit or both. A zero dollar limit means no dollar cap; at least one sale-level limit must remain set. All limits accumulate across an employee's orders in a sale. Closing time is exclusive. Server-side rules apply even if a page stays open past closing.
 - Server-calculated checkout, signed review token, recorded deduction authorization, protected order history and idempotent submissions.
+- A mandatory employee declaration appears before site access, including the requested appeal-waiver disclaimer. Each point must be acknowledged for the browser session; signing out clears it. This session acknowledgement is not a permanent signed acceptance record. Obtain legal and HR review of the declaration and waiver before rollout.
 - Separate employee pickup report and admin collection confirmation linked to a signed pickup sheet reference. Pickup never marks payroll paid.
 - Admin dashboard filtered by sale and distribution centre. Download Excel with Orders, Order Items, Payroll Schedule and a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
 - Local transactional SQLite order store, audit records and delegated Microsoft Graph Excel append connector.
@@ -78,6 +79,7 @@ The source form specifies permanent employees only, a JMD 50,000 limit subject t
 The uploaded filename says December 2026, while the form heading says December 2025. The conditions refer to December 2026 and January–April 2027. Order deadline and pickup dates are blank in the source and are not invented here. Confirm dates, pricing and the source heading before enabling the sale. Existing sample quantities in the workbook are not imported as real purchases.
 
 One quantity unit means one ordered case or one bottle. Distinct-product limits count SKU, so different units of the same SKU count as one product. Per-product quantity caps also combine ordered cases/bottles as units; they do not convert cases into bottle equivalents. Set sale rules accordingly. Order limit is cumulative per employee per sale.
+Multiple orders are permitted while their combined totals remain within the sale's limits. Unprocessed deleted orders release their allowance; deleted orders requiring reconciliation continue to count.
 
 ## Configure Microsoft 365 / SharePoint Excel
 
