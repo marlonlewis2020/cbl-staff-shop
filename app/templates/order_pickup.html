@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Confirm pickup</h1><p>{{order.sale_name}} · {{order.id}}</p>
+<div id="error" role="alert"></div>
+<form class="panel" data-pickup-order="{{order.id}}" data-version="{{order.get('order_version',0)}}">
+{% set answer='' %}{% include 'pickup_fields.html' %}
+<button>Submit pickup response</button>
+</form>
+<p><a href="/my-orders">Back to my orders</a></p>
+{% endblock %}
+{% block scripts %}<script src="/static/order-workflow.js"></script>{% endblock %}

@@ -73,6 +73,10 @@ def process_next(app):
         db.execute('BEGIN IMMEDIATE');row=db.execute("SELECT id,kind,payload FROM notification_jobs WHERE status='queued' ORDER BY rowid LIMIT 1").fetchone()
         if not row:return False
         job_id,kind,raw=row;db.execute("UPDATE notification_jobs SET status='processing',updated_at=? WHERE id=?",(now().isoformat(),job_id))
+    if kind=='order_document':
+        from .order_documents import process_document_job
+        process_document_job(app,job_id,json.loads(raw))
+        return True
     payload=json.loads(raw);sale=payload['sale'];bamboo=app.extensions['bamboohr'];result=dict(sent=0,failed=0,excluded=0,total=None);recipients=[]
     def save(status):
         with connect(app.config['DB']) as db:db.execute('UPDATE notification_jobs SET status=?,updated_at=?,result=? WHERE id=?',(status,now().isoformat(),json.dumps(result),job_id))

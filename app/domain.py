@@ -63,14 +63,16 @@ def payment_terms(sale, method, total, employee_name):
     if method not in allowed:
         raise ValueError('This payment method is not allowed.')
     declaration = (f'I {employee_name}, hereby declare and agree that all products purchased through the Employee Product Credit facility are strictly for my personal and household consumption. '
-                   'I will not resell, trade or commercially distribute these products under any circumstances. ')
+                   'I will not resell, trade or commercially distribute these products under any circumstances. '
+                   'This request is subject to warehouse approval and stock availability. I agree that unavailable items may be removed or quantities reduced before approval, '
+                   'provided the total decreases. My original authorization and any reductions will remain recorded. ')
     if method == 'cod':
         return {'method': 'cod', 'label': 'Cash on delivery / collection', 'schedule': [], 'credit_months': 0,
                 'authorization': declaration + f'I agree to pay JMD {total/100:,.2f} on delivery or collection for this order.'}
     months = sale['payroll_months']
     payments = schedule(total, months, sale.get('single_payment_threshold_cents', 0))
     return {'method': 'credit', 'label': 'Salary deduction', 'schedule': payments, 'credit_months': len(payments),
-            'authorization': declaration + 'I authorize Celebration Brands Limited to deduct the total order amount as outlined in the schedule below. In the event that my employment is terminated or separated for any reason prior to the full settlement, I agree that any remaining balance becomes immediately due and payable, and I authorize the company to withhold the outstanding amount from my final salary, severance or any other final emolument.'}
+            'authorization': declaration + 'No scheduled deduction will increase or move earlier as a result of a stock reduction. I authorize Celebration Brands Limited to deduct the total order amount as outlined in the schedule below. In the event that my employment is terminated or separated for any reason prior to the full settlement, I agree that any remaining balance becomes immediately due and payable, and I authorize the company to withhold the outstanding amount from my final salary, severance or any other final emolument.'}
 
 
 SALE_CATEGORIES = ('BREWED', 'CSD', 'NCSD', 'SPIRITS', 'BIB')

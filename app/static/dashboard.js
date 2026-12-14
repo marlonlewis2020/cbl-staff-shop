@@ -1,3 +1,44 @@
+const bulkOrderForm=document.getElementById('bulk-order-actions');
+if(bulkOrderForm){
+  const boxes=[...document.querySelectorAll('#report-orders [data-select-order]')];
+  const selectAll=document.getElementById('select-all-orders');
+  const count=document.getElementById('bulk-order-count');
+  const approve=bulkOrderForm.querySelector('[value="approve"]');
+  const remove=bulkOrderForm.querySelector('[value="delete"]');
+  const selected=()=>boxes.filter(box=>box.checked);
+  const updateSelection=()=>{
+    const orders=selected(),pending=orders.filter(box=>box.dataset.pending==='true');
+    count.textContent=orders.length+' of '+boxes.length+' active orders selected; '+pending.length+' awaiting approval.';
+    selectAll.disabled=!boxes.length;
+    selectAll.checked=!!boxes.length&&orders.length===boxes.length;
+    selectAll.indeterminate=orders.length>0&&orders.length<boxes.length;
+    approve.disabled=!pending.length;remove.disabled=!orders.length;
+  };
+  selectAll.onchange=()=>{boxes.forEach(box=>{box.checked=selectAll.checked});updateSelection()};
+  boxes.forEach(box=>box.onchange=updateSelection);
+  bulkOrderForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const action=event.submitter?.value;
+    if(action!=='approve'&&action!=='delete')return;
+    const orders=selected().filter(box=>action==='delete'||box.dataset.pending==='true');
+    if(!orders.length)return;
+    const message=action==='approve'?'Approve '+orders.length+' pending order(s) with unchanged quantities and queue their final invoices?':'Delete '+orders.length+' order(s)? History is retained. Payments, payroll, collections and SharePoint entries are not reversed; processed orders require reconciliation.';
+    if(!confirm(message))return;
+    const fields=bulkOrderForm.querySelector('fieldset');
+    fields.disabled=true;selectAll.disabled=true;boxes.forEach(box=>{box.disabled=true});
+    try{
+      await api('/admin/reports/orders/bulk'+location.search,{
+        action,reason:bulkOrderForm.elements.reason.value,
+        orders:orders.map(box=>({id:box.dataset.selectOrder,version:Number(box.dataset.version)}))
+      },{button:event.submitter,label:action==='approve'?'Approving selected orders…':'Deleting selected orders…',
+        success:result=>({message:result.count+' order(s) '+(action==='approve'?'approved. Final invoice emails queued where enabled.':'deleted.')+(result.reconciliation_count?' '+result.reconciliation_count+' require admin reconciliation.':''),type:result.reconciliation_count?'warning':'success'}),persist:true});
+      location.reload();
+    }catch(error){error.message='Batch not confirmed. Refresh before retrying. '+error.message;showActionError(error)}
+    finally{fields.disabled=false;boxes.forEach(box=>{box.disabled=false});updateSelection()}
+  });
+  updateSelection();
+}
+
 document.querySelectorAll('[data-cod]').forEach(button=>button.onclick=async()=>{
   const reference=prompt('COD payment receipt reference:');if(!reference)return;
   try{await api('/admin/orders/'+encodeURIComponent(button.dataset.cod),{cod_payment_received:true,payment_reference:reference},{button});location.reload()}catch(error){showActionError(error)}

@@ -40,6 +40,11 @@ def register(app,admin,root):
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload,sync_status FROM orders WHERE id=?',(order_id,)).fetchone()
             if not r:abort(404)
             if json.loads(r[0]).get('deleted_at'):return jsonify(error='Deleted orders cannot be synced.'),409
+            from .order_workflow import operational
+            if not operational(json.loads(r[0])):return jsonify(error='Approve this order before exporting it.'),409
+            saved_order=json.loads(r[0])
+            if saved_order.get('reconciliation_required') or any(claim['status'] in ('pending','replacement_pending','credit_reconciliation') for claim in saved_order.get('discrepancies',[])):
+                return jsonify(error='Resolve this order’s pickup and financial discrepancies before exporting it.'),409
             if r[1]!='pending':return jsonify(error='Sync is not pending. Check Excel before resolving uncertain attempts.'),409
             order=json.loads(r[0]);db.execute('UPDATE orders SET sync_status=? WHERE id=?',('sending',order_id))
         columns=json.loads((root/'data/graph_columns.json').read_text());rows=[]

@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date
 
 from .domain import LOCATIONS
+from .order_workflow import operational
 
 # Approximate map positions; nearby markers are spread apart for readability.
 LOCATION_MARKERS = {
@@ -20,17 +21,22 @@ def department(order):
 
 
 def recorded_payments(order, through):
+    refunded = sum(payment['amount_cents'] for payment in order.get('financial_refunds', [])
+                   if date.fromisoformat(payment['at'][:10]) <= through)
     if order.get('payment_method') == 'cod':
         received = order.get('payment_received_at')
-        return order['total_cents'] if received and date.fromisoformat(received[:10]) <= through else 0
+        return (order.get('cod_received_cents', order['total_cents'])
+                if received and date.fromisoformat(received[:10]) <= through else 0) - refunded
     return sum(payment['amount_cents'] for payment in order.get('payroll_payments', [])
-               if not payment.get('voided_at') and date.fromisoformat(payment['date']) <= through)
+               if not payment.get('voided_at') and date.fromisoformat(payment['date']) <= through) - refunded
 
 
 def recorded_balance(order, through):
-    if date.fromisoformat(order['order_date'][:10]) > through:
+    if date.fromisoformat(order.get('approved_at', order['order_date'])[:10]) > through:
         return 0
-    return order['total_cents'] - recorded_payments(order, through)
+    total = order['total_cents'] + sum(adjustment['amount_cents'] for adjustment in order.get('financial_adjustments', [])
+                                      if date.fromisoformat(adjustment['at'][:10]) > through)
+    return total - recorded_payments(order, through)
 
 
 def month_end(year, month):
@@ -62,7 +68,7 @@ def popular_items(orders, group_by):
 
 
 def dashboard_metrics(orders, today):
-    active = [order for order in orders if not order.get('deleted_at')]
+    active = [order for order in orders if operational(order)]
     locations = []
     for location in LOCATIONS:
         matching = [order for order in active if order['location'] == location]
@@ -93,5 +99,5 @@ def dashboard_metrics(orders, today):
         'locations': locations, 'departments': departments, 'monthly': monthly,
         'popular_location': popular_items(active, 'location'),
         'popular_department': popular_items(active, 'department'),
-        'excluded_deleted': len(orders) - len(active),
+        'excluded_deleted': sum(bool(order.get('deleted_at')) for order in orders),
     }

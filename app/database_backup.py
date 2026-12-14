@@ -230,6 +230,11 @@ def register(app, admin):
                             "UPDATE notification_jobs SET status='skipped',updated_at=?,result=? WHERE status IN ('queued','processing')",
                             (now().isoformat(), json.dumps(dict(sent=0, failed=0, excluded=0, total=None, error_code='DATABASE_RESTORED')))
                         )
+                        from .order_documents import cancel_pending_document_deliveries
+                        for order_id, payload in source.execute('SELECT id,payload FROM orders WHERE payload IS NOT NULL').fetchall():
+                            order = json.loads(payload)
+                            if cancel_pending_document_deliveries(order):
+                                source.execute('UPDATE orders SET payload=? WHERE id=?', (json.dumps(order), order_id))
                         source.execute("INSERT INTO settings VALUES('session_generation',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (secrets.token_urlsafe(32),))
                         source.execute('INSERT INTO audit VALUES(?,?,?,?)', (now().isoformat(), user['sub'], 'restore_database', 'Full database restored; sessions and pending notifications invalidated'))
             except sqlite3.DatabaseError:
