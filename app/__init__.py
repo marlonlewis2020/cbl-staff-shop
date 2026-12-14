@@ -710,8 +710,8 @@ def create_app(test_config=None):
                 row=db.execute('SELECT payload,deleted FROM products WHERE sku=?',(entry['sku'],)).fetchone()
                 if entry['sku']==edit_sku:
                     if not row or row[1]:abort(409,description='The product being edited is no longer available.')
-                elif row:abort(409,description='Material code '+entry['sku']+' already exists. Choose a different code.')
-                previous=json.loads(row[0]) if row else {}
+                elif row and not row[1]:abort(409,description='Material code '+entry['sku']+' already exists. Choose a different code.')
+                previous=json.loads(row[0]) if entry['sku']==edit_sku else {}
                 prepared.append(product_payload(entry,previous))
             for product in prepared:write_product(db,u,product)
         return jsonify(ok=True)

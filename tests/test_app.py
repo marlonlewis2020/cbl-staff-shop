@@ -358,6 +358,33 @@ def test_variant_batch_rejects_conflicts_without_partial_changes(system):
     with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
     assert c.post('/admin/products/variants',json={'products':[first]}).status_code==403
 
+@pytest.mark.parametrize('adding_to_existing',[False,True])
+def test_new_product_can_reuse_deleted_material_code(system,adding_to_existing):
+    app,c=system;seed(app);sale(c)
+    old_line=buy(c).json['lines'][0]
+    assert c.post('/admin/products',json={'sku':'AA583001','delete':True}).status_code==200
+    replacement=dict(sku='AA583001',name='Replacement drink',category='Other',flavour='Lime',prices={'Bottle':2500})
+    assert c.post('/admin/products/variants',json={'products':[replacement],'edit_sku':'AA583001'}).status_code==409
+    request={'products':[replacement]}
+    if adding_to_existing:
+        existing=dict(sku='EXISTING',name='Existing drink',category='Other',flavour='Mango',prices={'Bottle':1000})
+        assert c.post('/admin/products/variants',json={'products':[existing]}).status_code==200
+        existing['name']='Updated existing drink'
+        request={'products':[existing,replacement],'edit_sku':'EXISTING'}
+    result=c.post('/admin/products/variants',json=request)
+    assert result.status_code==200,result.json
+    saved=[p for p in c.get('/api/catalog').json if p['sku']=='AA583001']
+    assert len(saved)==1
+    assert saved[0]['name']==replacement['name'] and saved[0]['prices']==replacement['prices']
+    with sqlite3.connect(app.config['DB']) as db:
+        payload,deleted=db.execute("SELECT payload,deleted FROM products WHERE sku='AA583001'").fetchone()
+    assert deleted==0 and 'source_row' not in json.loads(payload) and 'pack_quantity' not in json.loads(payload)
+    assert c.get('/api/orders').json[0]['lines'][0]==old_line
+    assert c.post('/admin/products/variants',json={'products':[replacement]}).status_code==409
+    order=buy(c,sku='AA583001',uom='Bottle',key='22345678-1234-1234-1234-123456789012')
+    assert order.status_code==201
+    assert order.json['lines'][0]['unit_price_cents']==2500
+
 def test_admin_product_attributes_and_order_snapshots(system):
     from io import BytesIO
     from openpyxl import load_workbook
