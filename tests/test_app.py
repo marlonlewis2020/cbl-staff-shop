@@ -68,13 +68,22 @@ def test_navigation_is_admin_only_and_signout_is_available(system):
     for path in ['/', '/admin/reports', '/orders/'+oid+'/invoice']:
         navigation=nav(c.get(path))
         assert b'href="/admin/reports"' in navigation
+        dropdown=navigation.split(b'<details class="nav-admin">',1)[1].split(b'</details>',1)[0]
+        for href in [b'/admin',b'/admin/reports',b'/admin/access',b'/admin/change-requests']:
+            assert b'href="'+href+b'"' in dropdown
         assert b'action="/logout" method="post"' in navigation and b'Sign out' in navigation
+    for path in ['/admin','/admin/reports','/admin/access','/admin/change-requests']:
+        navigation=nav(c.get(path))
+        assert b'nav-admin-toggle is-current' in navigation
+        assert b'href="'+path.encode()+b'" aria-current="page"' in navigation
+        assert navigation.count(b'aria-current="page"')==1
     with sqlite3.connect(app.config['DB']) as db:db.execute("UPDATE settings SET value='[]' WHERE key='admins'")
     for path in ['/', '/orders/'+oid+'/invoice', '/admin/reports']:
         response=c.get(path)
         if path=='/admin/reports':assert response.status_code==403
         navigation=nav(response)
         assert b'href="/admin/reports"' not in navigation and b'href="/admin"' not in navigation
+        assert b'nav-admin' not in navigation
         assert b'Sign out' in navigation
     c.post('/logout')
     acknowledge(c)

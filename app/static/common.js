@@ -1,4 +1,21 @@
 const csrf=()=>document.querySelector('meta[name="csrf-token"]').content;
+const navContainer=document.querySelector('.nav-container');
+if(navContainer){
+  const mobileNav=window.matchMedia('(max-width: 700px)');
+  const adminNav=navContainer.querySelector('.nav-admin');
+  const setNavLayout=()=>{navContainer.open=!mobileNav.matches;if(adminNav)adminNav.open=false};
+  setNavLayout();
+  mobileNav.addEventListener('change',setNavLayout);
+  document.addEventListener('click',event=>{
+    if(adminNav&&!adminNav.contains(event.target))adminNav.open=false;
+    if(mobileNav.matches&&!navContainer.contains(event.target))navContainer.open=false;
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return;
+    if(adminNav?.open){adminNav.open=false;adminNav.querySelector('summary').focus();event.preventDefault()}
+    else if(mobileNav.matches&&navContainer.open){navContainer.open=false;navContainer.querySelector('summary').focus();event.preventDefault()}
+  });
+}
 const money=c=>'JMD '+(c/100).toLocaleString('en-JM',{minimumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function limitTableRows(body,selector,count,maxRem){
