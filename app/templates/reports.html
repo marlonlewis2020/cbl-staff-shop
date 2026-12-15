@@ -6,33 +6,45 @@
     <select name="sale_id" aria-label="Sale filter"><option value="">All sales</option>{% for sale in sales %}<option value="{{sale.id}}" {% if selected_sale==sale.id %}selected{% endif %}>{{sale.name}}</option>{% endfor %}</select>
     <select name="location" aria-label="Location filter"><option value="">All locations</option>{% for l in locations %}<option {% if selected_location==l %}selected{% endif %}>{{l}}</option>{% endfor %}</select>
     <select name="view" aria-label="Order status view"><option value="all" {% if selected_view=='all' %}selected{% endif %}>All orders</option><option value="active" {% if selected_view=='active' %}selected{% endif %}>Active orders</option><option value="deleted" {% if selected_view=='deleted' %}selected{% endif %}>Deleted orders</option></select>
+    <select name="approval" aria-label="Approval status filter"><option value="all" {% if selected_approval=='all' %}selected{% endif %}>All approval statuses</option><option value="approved" {% if selected_approval=='approved' %}selected{% endif %}>Approved orders</option><option value="pending" {% if selected_approval=='pending' %}selected{% endif %}>Pending orders</option></select>
     <button>Apply filters</button>
   </form>
   <section class="report-downloads" aria-label="Reports and downloads">
-    <a class="button secondary" href="{{url_for('download_report_orders',sale_id=selected_sale,location=selected_location,view=selected_view)}}">Download orders Excel</a>
-    <a class="button secondary" href="{{url_for('download_report_payments',sale_id=selected_sale,location=selected_location,view=selected_view)}}">Download payment terms and schedule Excel</a>
-    <a class="button secondary" href="{{url_for('download_sales',sale_id=selected_sale,location=selected_location,view=selected_view)}}">Download Excel + pickup sign-off</a>
-    <a class="button secondary" href="{{url_for('pickup_report',sale_id=selected_sale,location=selected_location,view=selected_view)}}">View pickup items report</a>
-    <a class="button secondary" href="{{url_for('download_pickup_report',sale_id=selected_sale,location=selected_location)}}">Download pickup items Excel</a>
+    <a class="button secondary" href="{{url_for('download_report_orders',sale_id=selected_sale,location=selected_location,view=selected_view,approval=selected_approval)}}">Download orders Excel</a>
+    <a class="button secondary" href="{{url_for('download_report_payments',sale_id=selected_sale,location=selected_location,view=selected_view,approval=selected_approval)}}">Download payment terms and schedule Excel</a>
+    <a class="button secondary" href="{{url_for('download_sales',sale_id=selected_sale,location=selected_location,view=selected_view,approval=selected_approval)}}">Download Excel + pickup sign-off</a>
+    <a class="button secondary" href="{{url_for('pickup_report',sale_id=selected_sale,location=selected_location,view=selected_view,approval=selected_approval)}}">View pickup items report</a>
+    <a class="button secondary" href="{{url_for('download_pickup_report',sale_id=selected_sale,location=selected_location,approval=selected_approval)}}">Download pickup items Excel</a>
   </section>
-  <p class="muted">Downloads use the selected filters. Pickup and payroll operational sheets include approved active orders and unchanged legacy orders only. Proformas and cancelled orders remain visible in order history, not operational sheets. Use Review order to approve warehouse quantities or resolve pickup discrepancies.</p>
+  <p class="muted">Downloads use the selected filters. Approved orders includes unchanged legacy orders without an approval state; cancelled orders appear under All approval statuses only. Pickup and payroll operational sheets include approved active orders and unchanged legacy orders only. Proformas and cancelled orders remain visible in order history, not operational sheets. Use Review order to approve warehouse quantities or resolve pickup discrepancies.</p>
   <section class="panel"><h2>Warehouse reviews and pickup discrepancies</h2>
-    {% for o in orders if not o.get('deleted_at') %}
-      {% set unresolved=o.get('discrepancies',[])|selectattr('status','in',['pending','replacement_pending','credit_reconciliation'])|list %}
-      {% if o.get('approval_state')=='pending' or unresolved %}
-      <p><a href="/admin/orders/{{o.id}}/review">{{o.employee.name}} · {{o.location}} · {{o.id}}</a> — {{'Warehouse approval pending' if o.get('approval_state')=='pending' else 'Pickup discrepancy / reconciliation pending'}}</p>
-      {% endif %}
-    {% endfor %}
+    <label for="review-search">Search warehouse reviews</label>
+    <input id="review-search" type="search" placeholder="Name, order number or location">
+    <div class="scroll limited-table review-table" role="region" aria-label="Warehouse reviews and pickup discrepancies" tabindex="0">
+      <table id="report-reviews"><thead><tr><th>Location</th><th>Name</th><th>Status</th><th>Link</th></tr></thead><tbody>
+      {% for o in orders if not o.get('deleted_at') %}
+        {% set unresolved=o.get('discrepancies',[])|selectattr('status','in',['pending','replacement_pending','credit_reconciliation'])|list %}
+        {% if o.get('approval_state')=='pending' or unresolved %}
+        <tr data-search-row data-search-extra="{{o.id}} {{o.sales_order_number}} {{o.employee.employee_id}} {{o.sale_name}}">
+          <td>{{o.location}}</td><td>{{o.employee.name}}</td>
+          <td>{{'Warehouse approval pending' if o.get('approval_state')=='pending' else 'Pickup discrepancy / reconciliation pending'}}</td>
+          <td><a href="/admin/orders/{{o.id}}/review" aria-label="Review order {{o.id}}">Review order</a></td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+      </tbody></table>
+    </div>
+    <p id="review-search-empty" class="muted" hidden>No reviews match this search.</p>
     <p class="muted">This queue uses the selected report filters. Legacy orders enter warehouse review only through an explicit admin action.</p>
   </section>
   <div class="grid dashboard-kpis">
     <div class="panel"><small>Orders in this view</small><h2>{{summary.count}}</h2></div>
     <div class="panel"><small>Authorized purchase value in this view</small><h2>JMD {{'{:,.2f}'.format(summary.total_cents/100)}}</h2></div>
     <div class="panel"><small>Collections confirmed</small><h2>{{summary.confirmed}} / {{summary.count}}</h2><p>{{summary.reported}} employee-reported pickups awaiting verification</p><progress style="width:100%;accent-color:#51b222" max="{{summary.count or 1}}" value="{{summary.confirmed}}"></progress></div>
-    <div class="panel"><small>Participating employees · active orders</small><h2>{{metrics.participants}}</h2></div>
-    <div class="panel"><small>Balance based on payments recorded in the shop</small><h2>JMD {{'{:,.2f}'.format(metrics.balance_cents/100)}}</h2></div>
+    <div class="panel"><small>Participating employees · matching orders</small><h2>{{metrics.participants}}</h2></div>
+    <div class="panel"><small>Calculated balance · matching orders</small><h2>JMD {{'{:,.2f}'.format(metrics.balance_cents/100)}}</h2></div>
   </div>
-  <p class="muted">Participation, balances and popular items include approved active and unchanged legacy orders only. They exclude proformas, cancelled and deleted orders{% if metrics.excluded_deleted %} ({{metrics.excluded_deleted}} excluded from this view){% endif %}; deleted orders may still need reconciliation. Balances use recorded payroll deductions, COD receipts, credits and completed refunds only. Payroll schedules are not payments, and unrecorded or historical deductions may make these balances higher than the actual amount owed.</p>
+  <p class="muted">Participation, balances and popular items include all orders matching the selected filters, including pending, cancelled or deleted orders when selected. Calculated balances for those orders are not necessarily amounts owed; deleted orders may still need reconciliation. Balances use recorded payroll deductions, COD receipts, credits and completed refunds only. Payroll schedules are not payments, and unrecorded or historical deductions may make these balances higher than the actual amount owed.</p>
 
   <section class="panel dashboard-section">
     <h2>Balance and participation by pickup location</h2>
@@ -59,12 +71,12 @@
 
   <section class="panel dashboard-section">
     <h2>Monthly balance by department</h2>
-    <p>Month-end balances, with the current month through today. Departments are captured when new orders are placed; historical or unavailable departments are Unknown. Voided entries are excluded from all months as corrections. Hover, focus or tap a month to see the table values.</p>
+    <p>Month-end balances for orders matching the current filters, with the current month through today. Pending orders are counted from their order date; approved orders from their approval date. Current order status determines inclusion for all months, not the status at each month-end. Departments are captured when new orders are placed; historical or unavailable departments are Unknown. Voided entries are excluded from all months as corrections. Hover, focus or tap a month to see the table values.</p>
     {% if metrics.monthly %}
     <div class="dashboard-chart-wrap"><div class="dashboard-chart-scroll"><svg id="department-chart" role="group" aria-label="Stacked area chart of recorded balances by department and month. Exact values are also in the table below."></svg></div><div class="dashboard-tooltip" id="chart-tooltip" role="tooltip" hidden></div></div>
     <div id="department-legend" class="dashboard-legend"></div>
     <details><summary>Show monthly balance data</summary><div class="scroll"><table><thead><tr><th>Month</th>{% for department in metrics.departments %}<th>{{department}}</th>{% endfor %}</tr></thead><tbody>{% for month in metrics.monthly %}<tr><td>{{month.month}}</td>{% for balance in month.balances %}<td>JMD {{'{:,.2f}'.format(balance/100)}}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
-    {% else %}<p>No active orders match these filters.</p>{% endif %}
+    {% else %}<p>No orders match these filters.</p>{% endif %}
   </section>
 
   <section class="panel dashboard-section">
@@ -74,22 +86,22 @@
     <select id="popular-group"><option value="location">Pickup location</option><option value="department">Department</option></select>
     {% for kind, entries in [('location',metrics.popular_location),('department',metrics.popular_department)] %}
     <div class="scroll" data-popular="{{kind}}" {% if kind=='department' %}hidden{% endif %}><table><thead><tr><th>Sale</th><th>{{'Pickup location' if kind=='location' else 'Department'}}</th><th>Item</th><th>Unit</th><th>Employees</th></tr></thead><tbody>
-    {% for item in entries %}<tr><td>{{item.sale}}</td><td>{{item.group}}</td><td>{{item.description}} · {{item.sku}}</td><td>{{item.unit}}</td><td>{{item.employees}}</td></tr>{% else %}<tr><td colspan="5">No active orders match these filters.</td></tr>{% endfor %}
+    {% for item in entries %}<tr><td>{{item.sale}}</td><td>{{item.group}}</td><td>{{item.description}} · {{item.sku}}</td><td>{{item.unit}}</td><td>{{item.employees}}</td></tr>{% else %}<tr><td colspan="5">No orders match these filters.</td></tr>{% endfor %}
     </tbody></table></div>
     {% endfor %}
   </section>
 
   <h2>Sales history</h2>
   <div class="panel scroll"><table><thead><tr><th>Sale</th><th>Opens</th><th>Closes</th><th>Pickup date</th><th>Status</th></tr></thead><tbody>
-    {% for sale in sales %}<tr><td><a href="{{url_for('reports',sale_id=sale.id,location=selected_location,view=selected_view)}}">{{sale.name}}</a></td><td>{{sale.opens_at}}</td><td>{{sale.closes_at}}</td><td>{{sale.pickup_date or 'To be confirmed'}}</td><td>{{'Enabled' if sale.enabled else 'Disabled'}}</td></tr>
-    {% else %}<tr><td colspan="5">No sales have been configured.</td></tr>{% endfor %}
+    {% for sale in history_sales %}<tr><td><a href="{{url_for('reports',sale_id=sale.id,location=selected_location,view=selected_view,approval=selected_approval)}}">{{sale.name}}</a></td><td>{{sale.opens_at}}</td><td>{{sale.closes_at}}</td><td>{{sale.pickup_date or 'To be confirmed'}}</td><td>{{'Enabled' if sale.enabled else 'Disabled'}}</td></tr>
+    {% else %}<tr><td colspan="5">No sales match these filters.</td></tr>{% endfor %}
   </tbody></table></div>
   <h2>Orders ({{orders|length}})</h2><div id="error" role="alert"></div>
   <form id="bulk-order-actions" class="panel">
     <fieldset>
       <legend>Selected order actions</legend>
       <p id="bulk-order-count" role="status" aria-live="polite">No orders selected.</p>
-      <p class="muted">Select all includes only active orders matching the applied filters, not deleted orders. Approval applies only to selected pending orders and keeps all quantities unchanged; legacy orders require individual review. If any selected order changed or fails validation, no orders in the batch are changed.</p>
+      <p class="muted">Select all includes only active orders matching the applied filters and order search, not deleted orders. Changing the search clears selections that are no longer visible. Approval applies only to selected pending orders and keeps all quantities unchanged; legacy orders require individual review. If any selected order changed or fails validation, no orders in the batch are changed.</p>
       <label>Reason for this batch<input name="reason" maxlength="500" required></label>
       <div class="action-group">
         <button type="submit" name="action" value="approve" disabled>Approve selected pending orders</button>
@@ -98,10 +110,14 @@
       <p class="muted">Deletion retains history and does not reverse payments, payroll, collections or SharePoint entries. Processed orders are flagged for reconciliation; unresolved pickup discrepancies block deletion.</p>
     </fieldset>
   </form>
-  <div class="panel scroll"><table id="report-orders"><thead><tr><th><input type="checkbox" id="select-all-orders" aria-label="Select all active orders matching these filters"></th><th>Employee / sale</th><th>Order</th><th>Items ordered</th><th>Value</th><th>Payment</th><th>Collection</th><th>Actions</th></tr></thead><tbody>
+  <label for="order-search">Search orders</label>
+  <input id="order-search" type="search" placeholder="Name, order number, item or location">
+  <p class="muted">Scroll the Orders table to see more orders. Select all applies to all search matches, including orders outside the scroll area.</p>
+  <p id="order-search-empty" class="muted" hidden>No orders match this search.</p>
+  <div class="panel scroll limited-table orders-table"><table id="report-orders"><thead><tr><th><input type="checkbox" id="select-all-orders" aria-label="Select all visible active orders"></th><th>Employee / sale</th><th>Order</th><th>Items ordered</th><th>Value</th><th>Payment</th><th>Collection</th><th>Actions</th></tr></thead><tbody tabindex="0" role="region" aria-label="Scrollable orders">
   {% for o in orders %}
     {% set can_process=not o.get('deleted_at') and (not o.get('workflow_version') or o.get('approval_state')=='approved') %}
-    <tr>
+    <tr data-search-row data-search-extra="{{o.sales_order_number}}">
       <td>{% if not o.get('deleted_at') %}<input type="checkbox" data-select-order="{{o.id}}" data-version="{{o.get('order_version',0)}}" data-pending="{{'true' if o.get('workflow_version') and o.get('approval_state')=='pending' else 'false'}}" aria-label="Select order {{o.id}} for {{o.employee.name}}">{% endif %}</td>
       <td>{{o.employee.name}}<br>{{o.employee.employee_id}} · {{o.location}}<br>{{o.sale_name}}<br>Department: {{o.employee.get('department') or 'Unknown'}}</td>
       <td><a href="{{url_for('invoice',order_id=o.id)}}">{{o.id}}</a><br><small>Ordered: {{o.order_date}}<br>{{o.order_status}}<br>Payroll: {{o.payroll_status}}<br>Excel: {{o.sync_status}}</small></td>
@@ -133,12 +149,12 @@
         {% else %}<span class="deleted-note">Deleted{% if o.get('deletion_requires_reconciliation') %} · Review payment / collection / SharePoint{% endif %}</span>{% endif %}
       </div></td>
     </tr>
-  {% else %}<tr><td colspan="8">No orders match these filters.</td></tr>{% endfor %}
+  {% endfor %}
   </tbody></table></div>
   <p class="muted">The Excel + pickup sign-off export includes Orders, Order Items, Payroll Schedule and a blank employee signature column on the printable Pickup Sign-off sheet. Employee pickup reports do not automatically confirm collection or payroll deduction. Payment schedules exclude deleted orders and are not proof of payroll deduction. COD orders appear in payment terms, not the payroll schedule.</p>
 </div>
 {% endblock %}
 {% block scripts %}
 <script id="dashboard-chart-data" type="application/json">{{ {'departments':metrics.departments,'monthly':metrics.monthly}|tojson }}</script>
-<script src="/static/dashboard.js?v=bulk-orders-20261214"></script>
+<script src="/static/dashboard.js?v=orders-scroll-20261215"></script>
 {% endblock %}

@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block content %}
+<link rel="stylesheet" href="{{url_for('static',filename='change-requests.css')}}">
+<div class="cr-page" data-owner="{{ 'true' if is_owner else 'false' }}">
+  <section class="cr-hero">
+    <div><div class="eyebrow">Celebration Brands Limited · Project delivery</div><h1>Small ideas.<br><span>Meaningful change.</span></h1><p>One place to propose, approve and deliver improvements to the Staff Shop.</p></div>
+    <div class="cr-hero-actions"><button type="button" id="cr-new">Submit change request</button>{% if is_owner %}<button type="button" class="secondary" id="cr-new-sprint">Create a 2-week sprint</button>{% endif %}<small>{{ 'Owner workspace · You approve and plan delivery.' if is_owner else 'Admin workspace · Owners approve and plan delivery.' }}</small></div>
+  </section>
+  <div class="cr-metrics" id="cr-metrics" aria-label="Project overview"></div>
+  <section class="panel cr-workspace">
+    <div class="cr-heading"><div><div class="eyebrow">From proposal to progress</div><h2>Change requests &amp; backlog</h2></div><button type="button" class="secondary" id="cr-refresh">Refresh</button></div>
+    <p class="muted">Pending requests are proposals, not backlog items. Only an owner can accept them and define the delivery plan.</p>
+    <div class="cr-tabs" role="group" aria-label="Approval view">
+      <button type="button" data-view="accepted" aria-pressed="true">Accepted backlog</button><button type="button" data-view="pending" aria-pressed="false">Pending approval</button><button type="button" data-view="rejected" aria-pressed="false">Rejected</button><button type="button" data-view="" aria-pressed="false">All requests</button>
+    </div>
+    <div class="cr-primary-filters">
+      <label>Search<input id="cr-search" type="search" placeholder="ID, title, details, criteria or person"></label>
+      <label>Sprint period<select id="cr-period"><option value="">All periods</option><option value="past">Past sprints</option><option value="current">Current sprint</option><option value="future">Future sprints</option><option value="unscheduled">Unscheduled</option></select></label>
+      <label>Sprint<select id="cr-sprint"><option value="">All sprints</option></select></label>
+      <label>Sort by<select id="cr-sort"><option value="priority">Priority · highest first</option><option value="newest">Created · newest first</option><option value="oldest">Created · oldest first</option><option value="updated">Recently updated</option><option value="sprint">Sprint start · earliest first</option><option value="title">Title · A to Z</option><option value="started">Started · newest first</option><option value="completed">Completed · newest first</option></select></label>
+    </div>
+    <details class="cr-more-filters"><summary>More filters <span id="cr-filter-count"></span></summary><div class="cr-filter-grid">
+      <label>Delivery status<select id="cr-status"><option value="">All statuses</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
+      <label>Priority<select id="cr-priority"><option value="">All priorities</option>{% for p in range(1,6) %}<option value="{{p}}">P{{p}}{{ ' · Highest' if p==1 else ' · Lowest' if p==5 else '' }}</option>{% endfor %}</select></label>
+      <label>Creator<select id="cr-creator"><option value="">All creators</option></select></label>
+      <label>Developer / agent<select id="cr-assignee"><option value="">All assignees</option><option value="__none">Unassigned</option></select></label>
+      <label>Contact person<input id="cr-contact" type="search" placeholder="Name or contact details"></label>
+      <label>Created from<input id="cr-from" type="date"></label><label>Created through<input id="cr-through" type="date"></label>
+    </div></details>
+    <div class="cr-list-toolbar"><span id="cr-count" role="status" aria-live="polite">Loading requests…</span><div><button type="button" class="secondary" id="cr-clear">Clear filters</button><button type="button" class="secondary" id="cr-export" title="Download the visible requests, full history and associated sprint plans for developers and agents." disabled>Export filtered JSON</button></div></div>
+    <p id="error" role="alert"></p>
+    <div id="cr-list" aria-busy="true"></div>
+    <noscript><p class="notice">Enable JavaScript to load, filter and manage change requests.</p></noscript>
+  </section>
+  <section class="panel"><div class="cr-heading"><div><div class="eyebrow">A focused fortnight</div><h2>Sprint calendar</h2></div></div><p class="muted">Each sprint is 14 calendar days, including its start and end dates. Select a sprint to review its requests. Empty sprints remain visible here.</p><div id="cr-calendar" class="cr-calendar"></div></section>
+  <dialog id="cr-submit-dialog" class="cr-dialog" aria-labelledby="cr-submit-title"><form id="cr-submit-form">
+    <div class="cr-heading"><h2 id="cr-submit-title">Propose a change</h2><button type="button" class="secondary" data-close aria-label="Close submission">Close</button></div>
+    <p class="muted">Your request goes to the owners for review. It enters the backlog only after approval.</p>
+    <label>Title<input name="title" required maxlength="160" placeholder="What would you like to improve?"></label>
+    <label>Details<textarea name="details" required maxlength="10000" rows="5" placeholder="Explain the problem, proposed change, scope and expected benefit."></textarea></label>
+    <label>Suggested success criteria <small>Optional · the owner confirms these</small><textarea name="success_criteria" maxlength="5000" rows="3" placeholder="What measurable outcomes would make this successful?"></textarea></label>
+    <label>Suggested contact person <small>Optional</small><input name="contact" maxlength="500" placeholder="Name and email / support channel"></label>
+    <p class="cr-dialog-error" role="alert"></p><div class="cr-dialog-actions"><button type="submit">Submit for owner approval</button></div>
+  </form></dialog>
+  {% if is_owner %}
+  <dialog id="cr-sprint-dialog" class="cr-dialog" aria-labelledby="cr-sprint-title"><form id="cr-sprint-form">
+    <div class="cr-heading"><h2 id="cr-sprint-title">Create a sprint</h2><button type="button" class="secondary" data-close>Close</button></div>
+    <label>Sprint name<input name="name" required maxlength="100" placeholder="e.g. Staff Shop · Sprint 01"></label><label>Start date<input name="start_date" type="date" required></label>
+    <p class="muted">The end date is calculated automatically, 13 days after the start. Sprints cannot overlap.</p>
+    <p class="cr-dialog-error" role="alert"></p><div class="cr-dialog-actions"><button type="submit">Create sprint</button></div>
+  </form></dialog>
+  {% endif %}
+  <dialog id="cr-detail-dialog" class="cr-dialog cr-detail-dialog" aria-labelledby="cr-detail-title"><div class="cr-heading"><h2 id="cr-detail-title">Request details</h2><button type="button" class="secondary" data-close>Close</button></div><div id="cr-detail"></div></dialog>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{url_for('static',filename='change-requests.js',v='error-element-20261215')}}"></script>{% endblock %}

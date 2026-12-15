@@ -21,6 +21,49 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 - Unified admin Reports page with dashboard, sales history, shared filters and Excel downloads for orders, payment terms, and pickup, sorted by distribution centre and employee. A separate export includes a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
 - Transactional SQLite, PostgreSQL, MySQL or MariaDB order store, audit records and delegated Microsoft Graph Excel append connector.
 
+## Change requests and sprint backlog
+
+Admins and owners can open **Change requests** in the navigation and submit proposals.
+New proposals are **pending approval**, not accepted backlog items, including proposals
+submitted by owners. Only an owner can approve or reject a proposal. Approval requires
+owner-confirmed details, measurable success criteria, a reference/support contact and a
+priority (P1 highest through P5 lowest). Rejection requires a reason.
+
+Owners create non-overlapping 14-calendar-day sprints (start and end dates inclusive),
+assign accepted requests to past, current or future sprints, and specify a developer,
+team or agent. Accepted requests can remain unscheduled, but must have a sprint before
+work starts. Owners record delivery status: not started, in progress, blocked, completed
+or cancelled. First start and completion dates are automatic; blocked, completed and
+cancelled states require notes, with completion notes describing success-criteria
+verification. Completion requires previously started work. Completed and cancelled
+requests retain their final plan and history; submit a follow-up proposal for new work.
+There is no separate developer/agent login role: owners record their delivery updates.
+
+All admins and owners can search and filter by approval view, sprint, past/current/future
+period, delivery status, priority, creator, assignee, contact and creation-date range.
+Sorting includes priority, title, creation/update/start/completion dates and sprint start.
+The sprint calendar also includes empty sprints. **Export filtered JSON** downloads a
+review snapshot with full request history and associated sprint plans for developers
+and agents; it does not update or replace the live backlog.
+
+The live file is `instance/change_requests.json` by default (beside the SQLite database
+when a custom SQLite path is used). Set `CHANGE_REQUESTS_PATH` in the deployment
+environment, or the Flask configuration, to choose another path. It is created on startup
+with schema version 1, a `requests` array and a `sprints` array. Each request preserves
+its creator, approval decision/actor, priority, sprint, assignee, details, criteria,
+contact, status, timestamps, version and actor-stamped change history. Writes use a
+stable `.json.lock` sidecar, optimistic request versions and atomic file replacement.
+Malformed or incompatible files fail explicitly rather than being reset.
+
+Keep this file on durable local storage shared by all app processes on the same host;
+the host filesystem must support advisory file locks and atomic replacement. Do not
+use separate copies across hosts. Back up the JSON independently: database backup/restore
+and database migration do **not** include it. During a maintenance window, stop all app
+processes before restoring a compatible JSON backup. Protect the file and exported
+snapshots, which contain employee contact information, and exclude them from source
+control if using a custom location outside `instance`. Do not hand-edit the live file
+while the app is running.
+
 ## Start locally
 
 On Windows, run `Start_CBL_Shop.bat`. It creates `.env` from `.env.example` if
@@ -209,7 +252,7 @@ Graph line exports repeat order subtotal/grand total on every line. Deduplicate 
 
 Employees use My orders to confirm pickup or report missing quantities. This records an employee report, not final signed collection. An admin uses /admin/reports → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same page allows P&C officer, customer service representative and sales order number to be recorded.
 
-The dashboard counts distinct employees overall and per pickup location, and shows popular items per sale by location or department (including ties), using approved active orders and unchanged legacy orders. Its Jamaica map shows parish outlines; pickup markers are approximate, spread apart where necessary, and are not addresses. Hover, focus or tap a map marker or monthly chart point for the corresponding table values. Balances and the monthly department chart exclude proformas, cancelled and deleted orders; deleted orders requiring reconciliation are not assumed settled. Recorded credits and completed refunds affect balances from their recorded dates. Other order totals follow the selected order-status filter.
+The dashboard counts distinct employees overall and per pickup location, and shows popular items per sale by location or department (including ties), using all orders matching the selected report filters. Its Jamaica map shows parish outlines; pickup markers are approximate, spread apart where necessary, and are not addresses. Hover, focus or tap a map marker or monthly chart point for the corresponding table values. Balances and the monthly department chart include pending, cancelled and deleted orders when those orders match the filters; these calculated balances are not necessarily amounts owed. Recorded credits and completed refunds affect balances from their recorded dates. The monthly chart uses the current status filter for every month, not each order's historical status.
 
 The local parish map is derived from the [geoBoundaries Jamaica ADM1 dataset](https://www.geoboundaries.org/api/current/gbOpen/JAM/ADM1/), based on OpenStreetMap contributors and Wambacher (2011). The source geometry was simplified, projected and converted to SVG; this adapted map is shared under [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/). OpenStreetMap data is also subject to its [copyright and license terms](https://www.openstreetmap.org/copyright). The [specific source geometry](https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/JAM/ADM1/geoBoundaries-JAM-ADM1_simplified.geojson) is hosted by geoBoundaries.
 
@@ -221,7 +264,9 @@ New live orders attempt to snapshot BambooHR's current `department` field. Give 
 
 Filter by sale/location before Download Excel + pickup sign-off. The workbook contains all matching orders and their line details. Print Pickup Sign-off in landscape A3, with repeated headers. Signature cells remain blank for actual employee signatures. Excel exports are admin-only, and cell text is escaped against spreadsheet formula injection.
 
-The admin Reports page combines the dashboard and sales history, including closed or disabled sales with no orders, and shows each employee's ordered items and quantities alongside order actions. Its shared sale, location and order-status filters apply to the dashboard, order list and downloads; the default is all orders, including deleted orders. Pickup items remain active-only regardless of status. The order and payment exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule. Existing /admin/dashboard links redirect to Reports and retain their filters.
+The admin Reports page combines the dashboard and sales history, including closed or disabled sales with no orders when no order-specific filters are applied, and shows each employee's ordered items and quantities alongside order actions. Its shared sale, location, deletion-status and approval-status filters apply to the dashboard, warehouse review queue, order list and downloads; the default is all orders, including deleted orders. With a location, deletion-status or approval-status filter, sales history lists only sales with matching orders. Approved includes unchanged legacy orders without an approval state; cancelled orders appear only under All approval statuses. The warehouse queue and orders table also have independent searches by name, order reference or other displayed details; these searches do not filter downloads. The Orders table scrolls with at most three rows visible; select-all includes every active order matching the search, even outside the scroll area. Bulk selection applies only to active orders, and changing the search clears selections that no longer match. The SharePoint reporting table on the admin page scrolls with at most eight rows visible. Pickup items remain active-only regardless of status. The order and payment exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule. Existing /admin/dashboard links redirect to Reports and retain their filters.
+
+The administration page shows the latest 20 notification jobs initially, with sale, status and notification-type filters applied to those loaded jobs. Queued times are shown in Jamaica time. Admin notifications and pickup requests appear under All notification types. Newly queued jobs and their status updates appear without a page reload. The SharePoint order table can be filtered by sale and sync status or searched by order reference or employee; its sync action retains the existing approval and reconciliation checks.
 
 The separate Pickup items report and Excel download show approved active orders and unchanged legacy orders, including already collected orders. Payroll schedules and pickup sign-off sheets use the same approval gate. They combine quantities for matching material code, item description and order unit across each employee's orders at a location, sorted by location and employee. Filter by sale and location to prepare a particular pickup; different variants and units remain separate.
 

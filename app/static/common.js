@@ -1,6 +1,27 @@
 const csrf=()=>document.querySelector('meta[name="csrf-token"]').content;
 const money=c=>'JMD '+(c/100).toLocaleString('en-JM',{minimumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function limitTableRows(body,selector,count,maxRem){
+  const rows=[...body.querySelectorAll(selector)];
+  let scheduled=false;
+  const update=()=>{
+    scheduled=false;
+    const top=body.getBoundingClientRect().top;
+    const visible=rows.filter(row=>!row.hidden&&row.getBoundingClientRect().bottom>top+0.5);
+    const limit=visible.length>=count?Math.max(1,visible[count-1].getBoundingClientRect().bottom-top-0.5):Infinity;
+    body.style.maxHeight=Math.min(maxRem*parseFloat(getComputedStyle(document.documentElement).fontSize),limit)+'px';
+  };
+  const schedule=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(update)}};
+  body.addEventListener('scroll',schedule,{passive:true});
+  body.addEventListener('toggle',schedule,true);
+  window.addEventListener('resize',schedule);
+  if(window.ResizeObserver){
+    const observer=new ResizeObserver(schedule);
+    rows.forEach(row=>observer.observe(row));
+  }
+  schedule();
+  return schedule;
+}
 const feedbackOperations=new Map(),buttonOperations=new WeakMap(),pendingRequests=new Map();let feedbackSequence=0;
 function feedbackElements(){let region=document.getElementById('toastregion');if(!region){region=document.createElement('div');region.id='toastregion';region.className='toast-region';region.setAttribute('aria-label','Notifications');document.body.append(region)}let progress=document.getElementById('processingstatus');if(!progress){progress=document.createElement('div');progress.id='processingstatus';progress.className='processing-status';progress.hidden=true;progress.setAttribute('role','status');progress.setAttribute('aria-live','polite');progress.innerHTML='<span class="processing-spinner" aria-hidden="true"></span><span data-processing-message></span>';document.body.append(progress)}return {region,progress};}
 function notify(message,type='success',options={}){if(!message)return;const {region}=feedbackElements();const key=options.key||'';let toast=[...region.children].find(t=>key&&t.dataset.key===key);if(!toast){toast=document.createElement('div');toast.className='app-toast';toast.innerHTML='<span class="toast-symbol" aria-hidden="true"></span><span class="toast-message"></span><button type="button" class="toast-close" aria-label="Dismiss notification">×</button>';toast.querySelector('button').onclick=()=>toast.remove();region.append(toast)}clearTimeout(toast.dismissTimer);toast.dataset.key=key;toast.dataset.type=type;toast.setAttribute('role',type==='error'?'alert':'status');toast.querySelector('.toast-message').textContent=message;toast.querySelector('.toast-symbol').textContent={success:'✓',error:'!',warning:'!',info:'i'}[type]||'i';while(region.children.length>4)region.firstElementChild.remove();const duration=options.duration??(type==='error'?0:type==='warning'?10000:5500);if(duration)toast.dismissTimer=setTimeout(()=>toast.remove(),duration);if(options.persist){try{sessionStorage.setItem('cbl-feedback',JSON.stringify({message,type,key,expires:Date.now()+30000}))}catch{}}return toast;}

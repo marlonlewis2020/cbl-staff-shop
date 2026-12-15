@@ -54,6 +54,27 @@ def test_new_sale_notifies_all_admins_once_but_edits_do_not(notices):
     assert not process_next(app)
     with sqlite3.connect(app.config['DB']) as db:assert db.execute('SELECT COUNT(*) FROM notification_jobs').fetchone()[0]==1
 
+def test_admin_notification_table_contains_filterable_job_data(notices):
+    app,c,users,sent=notices
+    _,result=save_sale(c)
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("UPDATE notification_jobs SET created_at='2026-12-15T17:05:00+00:00' WHERE id=?",(result['notification_job_id'],))
+    page=c.get('/admin').get_data(as_text=True)
+    assert 'id="notification-sale"' in page and 'id="notification-status"' in page and 'id="notification-kind"' in page
+    assert f'data-job-id="{result["notification_job_id"]}"' in page
+    assert 'data-sale-id="notification-sale"' in page and 'data-job-kind="admins"' in page and 'data-job-status="queued"' in page
+    assert 'Dec 15 2026 12:05 PM' in page
+    job=c.get('/admin/notifications/'+result['notification_job_id']).json
+    assert job['created_at']=='2026-12-15T17:05:00+00:00' and job['queued_at_display']=='Dec 15 2026 12:05 PM'
+    assert process_next(app)
+    page=c.get('/admin').get_data(as_text=True)
+    assert 'data-job-status="completed"' in page and '>Sent</span>' in page
+
+def test_notification_queued_time_uses_jamaica_time_across_midnight():
+    from app.sale_notifications import queued_display
+    assert queued_display('2026-01-01T04:05:00+00:00')=='Dec 31 2025 11:05 PM'
+    assert queued_display('2026-01-01T05:05:00+00:00')=='Jan 01 2026 12:05 AM'
+
 def test_sale_admin_notifications_include_owners_and_exclude_blocked_admins(notices):
     app,c,users,sent=notices
     with sqlite3.connect(app.config['DB']) as db:

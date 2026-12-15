@@ -23,6 +23,7 @@ def create_app(test_config=None):
     if not demo and (not secret or len(secret)<32): raise RuntimeError('Set SECRET_KEY to 32+ random characters.')
     app.config.update(SECRET_KEY=secret or secrets.token_hex(32),DEMO=demo,SESSION_TYPE='cachelib',SESSION_CACHE_DIR=str(ROOT/'instance/sessions'),SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE')=='true',PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),DB=database_path(os.getenv('DATABASE_PATH','instance/orders.sqlite'),ROOT))
     if test_config:app.config.update(test_config)
+    app.config.setdefault('CHANGE_REQUESTS_PATH',os.getenv('CHANGE_REQUESTS_PATH') or str((ROOT/'instance' if external(app.config['DB']) else Path(app.config['DB']).parent)/'change_requests.json'))
     app.config['SESSION_CACHELIB']=FileSystemCache(app.config['SESSION_CACHE_DIR'],threshold=500,mode=0o600)
     if postgres(app.config['DB']):initialize_postgres(app.config['DB'])
     elif mysql(app.config['DB']):initialize_mysql(app.config['DB'])
@@ -131,6 +132,8 @@ def create_app(test_config=None):
         u=employee()
         if u['sub'] not in admins():abort(403)
         return u
+    from .change_requests import register as register_change_requests
+    register_change_requests(app,admin,owners)
     from werkzeug.exceptions import HTTPException
     @app.errorhandler(HTTPException)
     def http_failure(error):
@@ -341,17 +344,18 @@ def create_app(test_config=None):
                 db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'employee_reported_pickup',order_id))
         return jsonify(o)
     def filter_report_orders(orders,default_view='active',*,view=None):
-        selected=request.args.get('sale_id','');location=request.args.get('location','')
+        selected=request.args.get('sale_id','');location=request.args.get('location','');approval=request.args.get('approval','all')
+        if approval not in ('all','approved','pending'):abort(400,description='Choose a valid approval filter.')
         if view is None:view=request.args.get('view',default_view)
         orders=[o for o in orders if view=='all' or (bool(o.get('deleted_at')) if view=='deleted' else not o.get('deleted_at'))]
-        return [o for o in orders if (not selected or o['sale_id']==selected) and (not location or o['location']==location)]
+        return [o for o in orders if (not selected or o['sale_id']==selected) and (not location or o['location']==location) and (approval=='all' or o.get('approval_state')==approval or (approval=='approved' and not o.get('workflow_version') and not o.get('approval_state')))]
     def report_data(default_view='active',*,view=None):
         with connect(app.config['DB']) as db:orders=[dict(json.loads(r[0]),sync_status=r[1]) for r in db.execute('SELECT payload,sync_status FROM orders ORDER BY rowid DESC')]
         return filter_report_orders(orders,default_view,view=view)
     @app.get('/admin/dashboard')
     def dashboard():
         admin()
-        return redirect(url_for('reports',**{key:request.args[key] for key in ('sale_id','location','view') if key in request.args}))
+        return redirect(url_for('reports',**{key:request.args[key] for key in ('sale_id','location','view','approval') if key in request.args}))
     @app.get('/admin/export.xlsx')
     def download_sales():
         admin()
@@ -364,8 +368,14 @@ def create_app(test_config=None):
         from .dashboard_metrics import dashboard_metrics
         orders=sorted_orders(report_data('all'))
         sales=sorted(all_sales(),key=lambda sale:(sale['opens_at'],sale['name']),reverse=True)
+        selected_sale=request.args.get('sale_id','');selected_location=request.args.get('location','')
+        selected_view=request.args.get('view','all');selected_approval=request.args.get('approval','all')
+        history_sales=[sale for sale in sales if not selected_sale or sale['id']==selected_sale]
+        if selected_location or selected_view not in ('','all') or selected_approval!='all':
+            matching_sales={order['sale_id'] for order in orders}
+            history_sales=[sale for sale in history_sales if sale['id'] in matching_sales]
         summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
-        return render_template('reports.html',sales=sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date()),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'))
+        return render_template('reports.html',sales=sales,history_sales=history_sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date(),selected_location),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=selected_sale,selected_location=selected_location,selected_view=selected_view,selected_approval=selected_approval)
     @app.post('/admin/reports/orders/bulk')
     def bulk_report_orders():
         user=admin();data=request.get_json()
@@ -412,7 +422,7 @@ def create_app(test_config=None):
     def pickup_report():
         admin()
         from .reporting import pickup_groups
-        return render_template('pickup_report.html',groups=pickup_groups(report_data(view='active')),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'))
+        return render_template('pickup_report.html',groups=pickup_groups(report_data(view='active')),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'),selected_approval=request.args.get('approval','all'))
     @app.get('/admin/reports/pickup.xlsx')
     def download_pickup_report():
         admin()
@@ -568,7 +578,11 @@ def create_app(test_config=None):
     @app.get('/admin')
     def admin_page():
         admin()
-        with connect(app.config['DB']) as db:queue=[dict(id=r[0],status=r[1] if operational(json.loads(r[2])) else 'awaiting_approval_or_inactive') for r in db.execute('SELECT id,sync_status,payload FROM orders ORDER BY rowid DESC')]
+        with connect(app.config['DB']) as db:
+            queue=[]
+            for r in db.execute('SELECT id,sync_status,payload FROM orders ORDER BY rowid DESC'):
+                order=json.loads(r[2])
+                queue.append(dict(id=r[0],status=r[1] if operational(order) else 'awaiting_approval_or_inactive',sale_id=order['sale_id'],sale_name=order['sale_name'],employee_name=order['employee']['name'],employee_id=order['employee']['employee_id']))
         products=list(current_catalog().values());sales=all_sales()
         categories=sorted(set(SALE_CATEGORIES)|{p['category'] for p in products if p['category']}|{category for sale in sales for category in sale.get('selected_categories',[])})
         return render_template('admin.html',products=products,queue=queue,demo=demo,sales=sales,categories=categories,locations=LOCATIONS,notifications=sale_notifications.jobs(app))

@@ -19,20 +19,19 @@ def test_dashboard_metrics_count_people_and_recorded_balances():
               deleted_at='2025-01-02', deletion_requires_reconciliation=True),
     ]
     result = dashboard_metrics(orders, date(2025, 3, 15))
-    assert result['participants'] == 2 and result['balance_cents'] == 20000
+    assert result['participants'] == 3 and result['balance_cents'] == 29999
     locations = {item['name']: item for item in result['locations']}
-    assert (locations['Head Office']['participants'], locations['Head Office']['balance_cents']) == (1, 13000)
+    assert (locations['Head Office']['participants'], locations['Head Office']['balance_cents']) == (2, 22999)
     assert (locations['Manchester']['participants'], locations['Manchester']['balance_cents']) == (2, 7000)
-    assert result['excluded_deleted'] == 1
     assert result['departments'] == ['Finance', 'Sales', 'Unknown']
     assert [row['balances'] for row in result['monthly']] == [
-        [10000, 0, 7000], [13000, 4000, 7000], [13000, 0, 7000],
+        [10000, 9999, 7000], [13000, 13999, 7000], [13000, 9999, 7000],
     ]
     head = [row for row in result['popular_location'] if row['group'] == 'Head Office']
-    assert [(row['sku'], row['unit'], row['employees']) for row in head] == [('A', 'Pack', 1), ('B', 'Bottle', 1)]
+    assert [(row['sku'], row['unit'], row['employees']) for row in head] == [('A', 'Pack', 1), ('B', 'Bottle', 1), ('C', 'Bottle', 1)]
     assert {row['group'] for row in result['popular_department']} == {'Finance', 'Sales', 'Unknown'}
 
     orders[0]['payroll_payments'][0]['voided_at'] = '2025-03-10'
     corrected = dashboard_metrics(orders, date(2025, 3, 15))
-    assert corrected['balance_cents'] == 22000
+    assert corrected['balance_cents'] == 31999
     assert corrected['monthly'][1]['balances'][0] == 15000

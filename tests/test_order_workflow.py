@@ -78,6 +78,176 @@ def test_submission_approval_snapshots_and_operational_reports(system):
         'version': 1, 'action': 'approve', 'reason': 'stale', 'lines': []}).status_code == 409
 
 
+def test_review_table_respects_report_filters(system):
+    app, client = system
+    seed(app)
+    sale(client)
+    pending = buy(client).json
+    other = approve(client, buy(client, key=str(uuid4())).json)
+    other['location'] = 'Garmex'
+    other['sale_id'] = 'other-sale'
+    other['discrepancies'] = [{'status': 'pending'}]
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute('UPDATE orders SET payload=? WHERE id=?', (json.dumps(other), other['id']))
+
+    def reviews(**filters):
+        response = client.get('/admin/reports', query_string=filters)
+        assert response.status_code == 200
+        return response.get_data(as_text=True).split('<table id="report-reviews">', 1)[1].split('</table>', 1)[0]
+
+    all_reviews = reviews()
+    assert pending['id'] in all_reviews and 'Warehouse approval pending' in all_reviews
+    assert other['id'] in all_reviews and 'Pickup discrepancy / reconciliation pending' in all_reviews
+    assert pending['id'] in reviews(sale_id='test-sale', location='Head Office', view='active')
+    assert other['id'] not in reviews(sale_id='test-sale', location='Head Office', view='active')
+    assert other['id'] in reviews(sale_id='other-sale', location='Garmex')
+    assert pending['id'] not in reviews(view='deleted')
+    assert other['id'] not in reviews(view='deleted')
+
+
+def test_sharepoint_table_exposes_order_filters_and_preserves_sync_gate(system):
+    app, client = system
+    seed(app)
+    sale(client)
+    pending = buy(client).json
+    approved = approve(client, buy(client, key=str(uuid4())).json)
+    pending.update(sale_id='other-sale', sale_name='Other sale')
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("UPDATE orders SET payload=?,sync_status='pending' WHERE id=?", (json.dumps(pending), pending['id']))
+        db.execute("UPDATE orders SET sync_status='pending' WHERE id=?", (approved['id'],))
+    html = client.get('/admin').get_data(as_text=True)
+    assert 'id="sharepoint-sale"' in html and 'id="sharepoint-status"' in html and 'id="sharepoint-search"' in html
+    table = html.split('<table id="sharepoint-orders">', 1)[1].split('</table>', 1)[0]
+    assert 'data-sale-id="other-sale" data-status="awaiting_approval_or_inactive"' in table
+    assert 'data-sale-id="test-sale" data-status="pending"' in table
+    assert pending['id'] in table and approved['id'] in table
+    assert f'data-sync="{approved["id"]}"' in table and f'data-sync="{pending["id"]}"' not in table
+
+
+def test_approval_report_filter_applies_to_reports_exports_and_bulk_actions(system):
+    app, client = system
+    seed(app)
+    sale(client)
+    pending = buy(client).json
+    approved = approve(client, buy(client, key=str(uuid4())).json)
+    legacy = deepcopy(approved)
+    legacy.update(id='legacy-order', order_status='Submitted')
+    legacy.pop('workflow_version')
+    legacy.pop('approval_state')
+    deleted_legacy = deepcopy(legacy)
+    deleted_legacy.update(id='deleted-legacy', deleted_at='2026-01-01', order_status='Deleted')
+    cancelled = deepcopy(pending)
+    cancelled.update(id='cancelled-order', approval_state='cancelled', order_status='Cancelled')
+    deleted = deepcopy(approved)
+    deleted.update(id='deleted-approved', deleted_at='2026-01-01', order_status='Deleted')
+    with sqlite3.connect(app.config['DB']) as db:
+        for order in (legacy, deleted_legacy, cancelled, deleted):
+            db.execute('INSERT INTO orders(id,employee,campaign,total,payload) VALUES(?,?,?,?,?)',
+                       (order['id'], order['employee']['sub'], order['sale_id'], order['total_cents'], json.dumps(order)))
+
+    def report_ids(**filters):
+        response = client.get('/admin/reports', query_string=filters)
+        assert response.status_code == 200
+        table = response.get_data(as_text=True).split('<table id="report-orders">', 1)[1].split('</table>', 1)[0]
+        return {order['id'] for order in (pending, approved, legacy, deleted_legacy, cancelled, deleted) if order['id'] in table}
+
+    assert report_ids() == {o['id'] for o in (pending, approved, legacy, deleted_legacy, cancelled, deleted)}
+    assert report_ids(approval='pending') == {pending['id']}
+    assert report_ids(approval='approved') == {approved['id'], legacy['id'], deleted['id'], deleted_legacy['id']}
+    assert report_ids(approval='approved', view='active', sale_id='test-sale', location='Head Office') == {approved['id'], legacy['id']}
+    assert report_ids(approval='approved', view='deleted') == {deleted['id'], deleted_legacy['id']}
+    assert report_ids(approval='pending', view='deleted') == set()
+    page = client.get('/admin/reports', query_string={'approval': 'pending'}).get_data(as_text=True)
+    assert 'value="pending" selected' in page and 'approval=pending' in page
+
+    for path in ('/admin/export.xlsx', '/admin/reports/orders.xlsx'):
+        workbook = load_workbook(BytesIO(client.get(path, query_string={'approval': 'pending', 'view': 'all'}).data))
+        assert [row[0] for row in list(workbook['Orders'].values)[1:]] == [pending['id']]
+        assert workbook['Pickup Sign-off'].max_row == 1
+    workbook = load_workbook(BytesIO(client.get('/admin/reports/payments.xlsx', query_string={'approval': 'approved'}).data))
+    assert {row[4] for row in list(workbook['Payment Terms'].values)[1:]} == {approved['id'], legacy['id'], deleted['id'], deleted_legacy['id']}
+    workbook = load_workbook(BytesIO(client.get('/admin/reports/orders.xlsx', query_string={'approval': 'approved'}).data))
+    assert {row[0] for row in list(workbook['Orders'].values)[1:]} == {approved['id'], legacy['id'], deleted['id'], deleted_legacy['id']}
+    assert load_workbook(BytesIO(client.get('/admin/reports/pickup.xlsx', query_string={'approval': 'pending'}).data)).active.max_row == 1
+    pickup_page = client.get('/admin/reports/pickup', query_string={'approval': 'pending'}).get_data(as_text=True)
+    assert 'Approval filter: Pending orders.' in pickup_page
+    assert 'name="approval" value="pending"' in pickup_page and 'approval=pending' in pickup_page
+    assert 'No pickup items match these filters.' in pickup_page
+    assert client.get('/admin/reports', query_string={'approval': 'unknown'}).status_code == 400
+    assert batch(client, 'delete', [pending], approval='approved').status_code == 409
+    assert saved(app, pending['id']) == pending
+
+
+def test_report_metrics_and_sales_history_follow_all_shared_filters(system):
+    app, client = system
+    seed(app)
+    sale(client)
+    sale(client, id='other-sale', name='Other sale')
+    sale(client, id='empty-sale', name='Empty sale')
+    pending = buy(client).json
+    pending['employee'].update(sub='pending-1', department='Finance')
+    second = deepcopy(pending)
+    second.update(id='pending-2')
+    second['employee']['sub'] = 'pending-2'
+    deleted = deepcopy(pending)
+    deleted.update(id='deleted-order', deleted_at='2026-01-01')
+    deleted['employee'].update(sub='deleted-person', department='Deleted department')
+    approved = deepcopy(pending)
+    approved.update(id='approved-order', approval_state='approved', approved_at=approved['order_date'],
+                    sale_id='other-sale', sale_name='Other sale', location='Garmex')
+    approved['employee'].update(sub='approved-person', department='Other department')
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute('UPDATE orders SET payload=? WHERE id=?', (json.dumps(pending), pending['id']))
+        for order in (second, deleted, approved):
+            db.execute('INSERT INTO orders(id,employee,campaign,total,payload) VALUES(?,?,?,?,?)',
+                       (order['id'], order['employee']['sub'], order['sale_id'], order['total_cents'], json.dumps(order)))
+
+    def report(**filters):
+        response = client.get('/admin/reports', query_string=filters)
+        assert response.status_code == 200
+        page = response.get_data(as_text=True)
+        chart = json.loads(page.split('<script id="dashboard-chart-data" type="application/json">', 1)[1].split('</script>', 1)[0])
+        popular = page.split('data-popular="location"', 1)[1].split('</table>', 1)[0]
+        history = page.split('<h2>Sales history</h2>', 1)[1].split('</table>', 1)[0]
+        orders = page.split('<table id="report-orders">', 1)[1].split('</table>', 1)[0]
+        return page, chart, popular, history, orders
+
+    page, chart, popular, history, _ = report()
+    assert 'Participating employees · matching orders</small><h2>4</h2>' in page
+    assert 'JMD 14,720.00' in page
+    assert set(chart['departments']) == {'Finance', 'Deleted department', 'Other department'}
+    assert 'Test sale</td><td>Head Office' in popular and '<td>3</td>' in popular
+    assert 'Empty sale' in history
+
+    page, chart, popular, history, orders = report(
+        sale_id='test-sale', location='Head Office', view='active', approval='pending')
+    assert 'Participating employees · matching orders</small><h2>2</h2>' in page
+    assert 'JMD 7,360.00' in page
+    assert chart['departments'] == ['Finance'] and chart['monthly'][-1]['balances'] == [736000]
+    assert 'Head Office' in popular and '<td>2</td>' in popular
+    assert 'Other sale' not in history and 'Empty sale' not in history
+    assert pending['id'] in orders and second['id'] in orders and deleted['id'] not in orders
+    assert 'data-map-detail="Garmex' not in page
+
+    page, chart, popular, history, orders = report(
+        sale_id='other-sale', location='Garmex', view='active', approval='approved')
+    assert 'Participating employees · matching orders</small><h2>1</h2>' in page
+    assert chart['departments'] == ['Other department'] and 'Garmex' in popular
+    assert approved['id'] in orders and pending['id'] not in orders
+    assert 'Other sale' in history and 'Test sale' not in history
+    assert 'data-map-detail="Head Office' not in page
+
+    page, chart, popular, history, orders = report(view='deleted')
+    assert 'Participating employees · matching orders</small><h2>1</h2>' in page
+    assert chart['departments'] == ['Deleted department'] and 'Head Office' in popular
+    assert deleted['id'] in orders and pending['id'] not in orders and 'Other sale' not in history
+
+    page, chart, popular, history, _ = report(view='deleted', approval='approved')
+    assert 'Participating employees · matching orders</small><h2>0</h2>' in page
+    assert not chart['departments'] and 'No orders match these filters.' in popular
+    assert 'No sales match these filters.' in history
+
+
 @pytest.mark.parametrize('bad_quantity', [-1, 4, True, 1.5])
 def test_approval_rejects_increases_invalid_quantities_atomically(system, bad_quantity):
     app, client = system

@@ -757,16 +757,17 @@ def test_unified_reports_filters_actions_and_legacy_redirect(system):
         db.execute('INSERT INTO orders(id,employee,campaign,total,payload) VALUES(?,?,?,?,?)',(deleted['id'],'DELETED',deleted['sale_id'],deleted['total_cents'],json.dumps(deleted)))
     default=c.get('/admin/reports').get_data(as_text=True)
     assert 'value="all" selected' in default and active['id'] in default and deleted['id'] in default
-    row=next(row for row in default.split('<tr>') if active['id'] in row)
+    row=next(row for row in default.split('<tr data-search-row') if active['id'] in row)
     assert active['order_date'] in row and 'data-delete-order="' in row and 'data-payroll-order="' in row and 'data-confirm="' in row
     assert 'Reconciliation' in default or 'Review payment / collection / SharePoint' in default
-    query='sale_id=test-sale&location=Head+Office&view=deleted'
+    query='sale_id=test-sale&location=Head+Office&view=deleted&approval=approved'
     redirect=c.get('/admin/dashboard?'+query)
     assert redirect.status_code==302 and urlsplit(redirect.location).path=='/admin/reports'
     assert parse_qs(urlsplit(redirect.location).query)==parse_qs(query)
     page=c.get(redirect.location).get_data(as_text=True)
     assert deleted['id'] in page and active['id'] not in page
-    assert '1 excluded from this view' in page and 'Participating employees · active orders</small><h2>0</h2>' in page
+    assert 'Participating employees · matching orders</small><h2>1</h2>' in page
+    assert 'including pending, cancelled or deleted orders when selected' in page
     assert page.index('class="filters"')<page.index('class="report-downloads"')<page.index('class="grid dashboard-kpis"')
     class Links(HTMLParser):
         def __init__(self):super().__init__();self.hrefs=[]
@@ -777,7 +778,7 @@ def test_unified_reports_filters_actions_and_legacy_redirect(system):
         href=next(link for link in links.hrefs if urlsplit(link).path==path)
         assert parse_qs(urlsplit(href).query)==parse_qs(query)
     pickup=next(link for link in links.hrefs if urlsplit(link).path=='/admin/reports/pickup.xlsx')
-    assert parse_qs(urlsplit(pickup).query)=={'sale_id':['test-sale'],'location':['Head Office']}
+    assert parse_qs(urlsplit(pickup).query)=={'sale_id':['test-sale'],'location':['Head Office'],'approval':['approved']}
     rows=list(load_workbook(BytesIO(c.get(pickup).data)).active.values)
     assert len(rows)==2 and rows[1][1]==active['employee']['name']
     pickup_page=c.get(next(link for link in links.hrefs if urlsplit(link).path=='/admin/reports/pickup')).get_data(as_text=True)

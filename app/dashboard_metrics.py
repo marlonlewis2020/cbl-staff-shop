@@ -3,7 +3,6 @@ from collections import defaultdict
 from datetime import date
 
 from .domain import LOCATIONS
-from .order_workflow import operational
 
 # Approximate map positions; nearby markers are spread apart for readability.
 LOCATION_MARKERS = {
@@ -67,26 +66,27 @@ def popular_items(orders, group_by):
     return result
 
 
-def dashboard_metrics(orders, today):
-    active = [order for order in orders if operational(order)]
+def dashboard_metrics(orders, today, selected_location=''):
     locations = []
     for location in LOCATIONS:
-        matching = [order for order in active if order['location'] == location]
+        if selected_location and location != selected_location:
+            continue
+        matching = [order for order in orders if order['location'] == location]
         x, y = LOCATION_MARKERS[location]
         locations.append({
             'name': location, 'x': x, 'y': y,
             'balance_cents': sum(recorded_balance(order, today) for order in matching),
             'participants': len({order['employee']['sub'] for order in matching}),
         })
-    departments = sorted({department(order) for order in active}, key=str.casefold)
+    departments = sorted({department(order) for order in orders}, key=str.casefold)
     monthly = []
-    if active:
-        first = min(date.fromisoformat(order['order_date'][:10]) for order in active)
+    if orders:
+        first = min(date.fromisoformat(order['order_date'][:10]) for order in orders)
         year, month = first.year, first.month
         while (year, month) <= (today.year, today.month):
             through = min(today, month_end(year, month))
             balances = defaultdict(int)
-            for order in active:
+            for order in orders:
                 balances[department(order)] += recorded_balance(order, through)
             monthly.append({
                 'month': f'{year:04d}-{month:02d}',
@@ -94,10 +94,9 @@ def dashboard_metrics(orders, today):
             })
             year, month = (year + 1, 1) if month == 12 else (year, month + 1)
     return {
-        'participants': len({order['employee']['sub'] for order in active}),
-        'balance_cents': sum(recorded_balance(order, today) for order in active),
+        'participants': len({order['employee']['sub'] for order in orders}),
+        'balance_cents': sum(recorded_balance(order, today) for order in orders),
         'locations': locations, 'departments': departments, 'monthly': monthly,
-        'popular_location': popular_items(active, 'location'),
-        'popular_department': popular_items(active, 'department'),
-        'excluded_deleted': sum(bool(order.get('deleted_at')) for order in orders),
+        'popular_location': popular_items(orders, 'location'),
+        'popular_department': popular_items(orders, 'department'),
     }

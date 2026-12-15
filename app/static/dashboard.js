@@ -1,20 +1,36 @@
+function setupTableSearch(tableId,inputId,emptyId,onChange=()=>{}){
+  const rows=[...document.querySelectorAll('#'+tableId+' [data-search-row]')];
+  const input=document.getElementById(inputId),empty=document.getElementById(emptyId);
+  const update=()=>{
+    const query=input.value.trim().toLocaleLowerCase();
+    rows.forEach(row=>{row.hidden=!(row.textContent+' '+(row.dataset.searchExtra||'')).toLocaleLowerCase().includes(query)});
+    empty.hidden=rows.some(row=>!row.hidden);
+    onChange();
+  };
+  input.addEventListener('input',update);
+  update();
+}
+setupTableSearch('report-reviews','review-search','review-search-empty');
+
 const bulkOrderForm=document.getElementById('bulk-order-actions');
 if(bulkOrderForm){
+  const updateOrderRows=limitTableRows(document.querySelector('#report-orders tbody'),'tr[data-search-row]',3,32);
   const boxes=[...document.querySelectorAll('#report-orders [data-select-order]')];
   const selectAll=document.getElementById('select-all-orders');
   const count=document.getElementById('bulk-order-count');
   const approve=bulkOrderForm.querySelector('[value="approve"]');
   const remove=bulkOrderForm.querySelector('[value="delete"]');
   const selected=()=>boxes.filter(box=>box.checked);
+  const visible=()=>boxes.filter(box=>!box.closest('tr').hidden);
   const updateSelection=()=>{
-    const orders=selected(),pending=orders.filter(box=>box.dataset.pending==='true');
-    count.textContent=orders.length+' of '+boxes.length+' active orders selected; '+pending.length+' awaiting approval.';
-    selectAll.disabled=!boxes.length;
-    selectAll.checked=!!boxes.length&&orders.length===boxes.length;
-    selectAll.indeterminate=orders.length>0&&orders.length<boxes.length;
+    const orders=selected(),shown=visible(),pending=orders.filter(box=>box.dataset.pending==='true');
+    count.textContent=orders.length+' of '+shown.length+' visible active orders selected; '+pending.length+' awaiting approval.';
+    selectAll.disabled=!shown.length;
+    selectAll.checked=!!shown.length&&orders.length===shown.length;
+    selectAll.indeterminate=orders.length>0&&orders.length<shown.length;
     approve.disabled=!pending.length;remove.disabled=!orders.length;
   };
-  selectAll.onchange=()=>{boxes.forEach(box=>{box.checked=selectAll.checked});updateSelection()};
+  selectAll.onchange=()=>{visible().forEach(box=>{box.checked=selectAll.checked});updateSelection()};
   boxes.forEach(box=>box.onchange=updateSelection);
   bulkOrderForm.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -36,7 +52,11 @@ if(bulkOrderForm){
     }catch(error){error.message='Batch not confirmed. Refresh before retrying. '+error.message;showActionError(error)}
     finally{fields.disabled=false;boxes.forEach(box=>{box.disabled=false});updateSelection()}
   });
-  updateSelection();
+  setupTableSearch('report-orders','order-search','order-search-empty',()=>{
+    boxes.forEach(box=>{if(box.closest('tr').hidden)box.checked=false});
+    updateSelection();
+    updateOrderRows();
+  });
 }
 
 document.querySelectorAll('[data-cod]').forEach(button=>button.onclick=async()=>{
