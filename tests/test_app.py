@@ -1026,15 +1026,24 @@ def test_dashboard_parish_map_and_tooltip_values(system):
     from xml.etree import ElementTree
     app,c=system;seed(app);sale(c);approve_purchase(c,buy(c).json)
     class Markers(HTMLParser):
-        def __init__(self):super().__init__();self.markers=[]
+        def __init__(self):super().__init__();self.markers=[];self.rows={};self.row=None
         def handle_starttag(self,tag,attrs):
             values=dict(attrs)
             if tag=='g' and 'data-map-detail' in values:self.markers.append(values)
+            if tag=='tr' and 'data-location-row' in values:self.row=values['data-location-row']
+            if tag=='button' and self.row:self.rows[self.row]=values
+        def handle_endtag(self,tag):
+            if tag=='tr':self.row=None
     parser=Markers();parser.feed(c.get('/admin/reports').get_data(as_text=True))
     assert len(parser.markers)==10
     head=next(marker for marker in parser.markers if marker['data-map-detail'].startswith('Head Office'))
     assert head['data-map-detail']=='Head Office · Employees: 1 · Recorded balance: JMD 3,680.00'
     assert head['aria-label']==head['data-map-detail'] and head['tabindex']=='0'
+    assert set(parser.rows)=={marker['data-map-location'] for marker in parser.markers}
+    assert all(button['type']=='button' and button['aria-pressed']=='false' for button in parser.rows.values())
+    filtered=Markers();filtered.feed(c.get('/admin/reports?location=Head+Office').get_data(as_text=True))
+    assert len(filtered.markers)==1 and set(filtered.rows)=={filtered.markers[0]['data-map-location']}
+    assert filtered.markers[0]['data-map-detail'].startswith('Head Office')
     response=c.get('/static/jamaica-parishes.svg')
     assert response.status_code==200
     root=ElementTree.fromstring(response.data)

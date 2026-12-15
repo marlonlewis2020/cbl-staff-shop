@@ -120,6 +120,47 @@ function bindDashboardTooltip(target,tooltip,container,detail){
 }
 const mapTooltip=document.getElementById('map-tooltip'),mapContainer=document.querySelector('.dashboard-map-wrap');
 document.querySelectorAll('[data-map-detail]').forEach(marker=>bindDashboardTooltip(marker,mapTooltip,mapContainer,marker.dataset.mapDetail.replaceAll(' · ','\n')));
+const locationMap=document.querySelector('.dashboard-map');
+const locationRows=[...document.querySelectorAll('[data-location-row]')];
+const locationMarkers=[...locationMap.querySelectorAll('[data-map-location]')];
+const defaultMapView=locationMap.getAttribute('viewBox').split(/\s+/).map(Number);
+const reducedMapMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+let selectedLocation=null,mapFrame=0,mapTarget=defaultMapView;
+function animateMapView(target){
+  cancelAnimationFrame(mapFrame);
+  mapTarget=target;
+  if(reducedMapMotion.matches){locationMap.setAttribute('viewBox',target.join(' '));mapFrame=0;return}
+  const view=locationMap.viewBox.baseVal;
+  const start=[view.x,view.y,view.width,view.height],started=performance.now();
+  const update=now=>{
+    const progress=Math.max(0,Math.min((now-started)/500,1)),eased=progress*progress*(3-2*progress);
+    locationMap.setAttribute('viewBox',start.map((value,i)=>value+(target[i]-value)*eased).join(' '));
+    if(progress<1)mapFrame=requestAnimationFrame(update);
+    else{locationMap.setAttribute('viewBox',target.join(' '));mapFrame=0}
+  };
+  mapFrame=requestAnimationFrame(update);
+}
+reducedMapMotion.addEventListener('change',()=>{
+  if(reducedMapMotion.matches&&mapFrame){cancelAnimationFrame(mapFrame);mapFrame=0;locationMap.setAttribute('viewBox',mapTarget.join(' '))}
+});
+locationRows.forEach(row=>row.addEventListener('click',()=>{
+  const selected=selectedLocation===row.dataset.locationRow?null:row.dataset.locationRow;
+  selectedLocation=selected;
+  locationRows.forEach(item=>{
+    const active=item.dataset.locationRow===selected;
+    item.classList.toggle('is-selected',active);
+    item.querySelector('button').setAttribute('aria-pressed',String(active));
+  });
+  locationMarkers.forEach(marker=>marker.classList.toggle('is-selected',marker.dataset.mapLocation===selected));
+  locationMap.classList.toggle('has-selection',selected!==null);
+  mapTooltip.hidden=true;
+  if(selected===null){animateMapView(defaultMapView);return}
+  const marker=locationMarkers.find(item=>item.dataset.mapLocation===selected);
+  const circle=marker.querySelector('circle');
+  const x=Number(circle.getAttribute('cx')),y=Number(circle.getAttribute('cy'));
+  animateMapView([x-135,y-57.5,270,115]);
+  if(window.matchMedia('(max-width: 760px)').matches)mapContainer.scrollIntoView({block:'nearest',behavior:'auto'});
+}));
 
 const chartData=JSON.parse(document.getElementById('dashboard-chart-data').textContent);
 const chart=document.getElementById('department-chart');

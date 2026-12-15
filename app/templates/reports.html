@@ -48,14 +48,14 @@
 
   <section class="panel dashboard-section">
     <h2>Balance and participation by pickup location</h2>
-    <p>Parish boundaries are shown for geographic context. Pickup markers are approximate, spread apart where necessary, and are not site addresses. Hover, focus or tap a marker for its details. Participation counts distinct employees per location; an employee can appear at more than one location.</p>
+    <p>Parish boundaries are shown for geographic context. Pickup markers are approximate, spread apart where necessary, and are not site addresses. Hover, focus or tap a marker for its details. Select a location in the table to zoom to its marker; select it again to restore the map. Participation counts distinct employees per location; an employee can appear at more than one location.</p>
     <div class="dashboard-map-layout">
       <div class="dashboard-map-wrap">
         <svg class="dashboard-map" viewBox="0 0 540 230" role="group" aria-label="Jamaica parish map with numbered approximate pickup locations. Values are also in the adjacent table.">
           <image href="/static/jamaica-parishes.svg?v=20261203" width="540" height="230" aria-hidden="true"/>
           {% for location in metrics.locations %}
           {% set detail = location.name ~ ' · Employees: ' ~ location.participants ~ ' · Recorded balance: JMD ' ~ '{:,.2f}'.format(location.balance_cents/100) %}
-          <g class="dashboard-map-marker" tabindex="0" role="button" aria-label="{{detail}}" data-map-detail="{{detail}}">
+          <g class="dashboard-map-marker" tabindex="0" role="button" aria-label="{{detail}}" data-map-detail="{{detail}}" data-map-location="{{loop.index}}">
             <circle cx="{{location.x}}" cy="{{location.y}}" r="9" fill="#174a39" stroke="white" stroke-width="1"/><text x="{{location.x}}" y="{{location.y+3}}" text-anchor="middle" fill="white" font-size="9" font-weight="bold" pointer-events="none">{{loop.index}}</text>
           </g>
           {% endfor %}
@@ -63,7 +63,7 @@
         <div class="dashboard-tooltip" id="map-tooltip" role="tooltip" hidden></div>
       </div>
       <div class="scroll"><table><thead><tr><th>Map</th><th>Pickup location</th><th>Employees</th><th>Recorded balance</th></tr></thead><tbody>
-      {% for location in metrics.locations %}<tr><td>{{loop.index}}</td><td>{{location.name}}</td><td>{{location.participants}}</td><td>JMD {{'{:,.2f}'.format(location.balance_cents/100)}}</td></tr>{% endfor %}
+      {% for location in metrics.locations %}<tr data-location-row="{{loop.index}}"><td>{{loop.index}}</td><td><button type="button" class="dashboard-location-button" aria-pressed="false">{{location.name}}</button></td><td>{{location.participants}}</td><td>JMD {{'{:,.2f}'.format(location.balance_cents/100)}}</td></tr>{% endfor %}
       </tbody></table></div>
     </div>
     <p class="muted dashboard-map-credit">Parish boundaries: <a href="https://www.geoboundaries.org/">geoBoundaries</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and Wambacher, 2011; simplified and projected. <a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>. <a href="https://www.geoboundaries.org/api/current/gbOpen/JAM/ADM1/">Dataset and license details</a>.</p>
@@ -156,5 +156,5 @@
 {% endblock %}
 {% block scripts %}
 <script id="dashboard-chart-data" type="application/json">{{ {'departments':metrics.departments,'monthly':metrics.monthly}|tojson }}</script>
-<script src="/static/dashboard.js?v=orders-scroll-20261215"></script>
+<script src="/static/dashboard.js?v=map-motion-500ms-20261215"></script>
 {% endblock %}
