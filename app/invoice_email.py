@@ -53,11 +53,12 @@ def send_invoice(order):
     if not sender:raise InvoiceEmailError('SENDER_MISSING')
     msg=EmailMessage();msg['From']=sender;msg['To']=recipient
     number=order.get('invoice_number','CBL-'+order['id'].upper())
-    msg['Subject']=('DELETED · ' if order.get('deleted_at') else '')+'CBL order invoice '+number
+    label='proforma invoice' if order.get('invoice_kind')=='proforma' else 'order invoice'
+    msg['Subject']=('DELETED · ' if order.get('deleted_at') else '')+'CBL '+label+' '+number
     msg['Message-ID']='<invoice-'+order['id']+'-'+str(time.time_ns())+'@propawfm.com>'
     status='DELETED' if order.get('deleted_at') else order['order_status']
     lines='\n'.join(f"{x['description']} ({x['sku']}): {x['quantity']} {x['uom']} - JMD {x['total_cents']/100:,.2f}" for x in order['lines'])
-    msg.set_content(f"Hello {order['employee']['name']},\n\nYour order invoice {number} is attached.\nStatus: {status}\n{lines}\nTotal: JMD {order['total_cents']/100:,.2f}\nPayment: {order.get('payment_method','credit')}\n\nThis order invoice is not proof of payment. Deleting an order does not reverse existing collections or deductions.")
+    msg.set_content(f"Hello {order['employee']['name']},\n\nYour {label} {number} is attached.\nStatus: {status}\n{lines}\nTotal: JMD {order['total_cents']/100:,.2f}\nPayment: {order.get('payment_method','credit')}\n\nThis invoice is not proof of payment. Deleting an order does not reverse existing collections or deductions.")
     html=render_template('invoice_email.html',order=order)
     msg.add_alternative(html,subtype='html')
     try:

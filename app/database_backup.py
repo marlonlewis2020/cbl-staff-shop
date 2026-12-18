@@ -25,6 +25,7 @@ SQLITE_TABLES = {
     'notification_deliveries': 'CREATE TABLE notification_deliveries (job_id TEXT,recipient_key TEXT,email TEXT,status TEXT,error_code TEXT,updated_at TEXT,PRIMARY KEY(job_id,recipient_key))',
     'notification_jobs': 'CREATE TABLE notification_jobs (id TEXT PRIMARY KEY,sale_id TEXT,kind TEXT,actor TEXT,created_at TEXT,updated_at TEXT,status TEXT,payload TEXT,result TEXT)',
     'orders': 'CREATE TABLE orders (id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, total INTEGER, payload TEXT, sync_status TEXT DEFAULT "pending", UNIQUE(employee,campaign,id))',
+    'order_requests': 'CREATE TABLE order_requests (id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, payload TEXT)',
     'pickup_response_tokens': 'CREATE TABLE pickup_response_tokens (id TEXT PRIMARY KEY,order_id TEXT,subject TEXT,email TEXT,bamboo_id TEXT,expires REAL,used_at TEXT,answer TEXT,revoked INTEGER DEFAULT 0)',
     'products': 'CREATE TABLE products (sku TEXT PRIMARY KEY, payload TEXT, deleted INTEGER DEFAULT 0)',
     'sales': 'CREATE TABLE sales (id TEXT PRIMARY KEY, payload TEXT)',

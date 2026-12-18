@@ -19,6 +19,7 @@ MYSQL_POOL_WAIT_SECONDS = 30
 
 TABLE_COLUMNS = {
     'orders': ('id', 'employee', 'campaign', 'total', 'payload', 'sync_status', 'rowid'),
+    'order_requests': ('id', 'employee', 'campaign', 'payload'),
     'sales': ('id', 'payload'),
     'products': ('sku', 'payload', 'deleted'),
     'settings': ('key', 'value'),
@@ -34,7 +35,7 @@ PRIMARY_KEYS = {
     'access_blocks': ('subject',), 'login_codes': ('id',),
     'notification_deliveries': ('job_id', 'recipient_key'), 'notification_jobs': ('id',),
     'orders': ('id',), 'pickup_response_tokens': ('id',), 'products': ('sku',),
-    'sales': ('id',), 'settings': ('key',),
+    'sales': ('id',), 'settings': ('key',), 'order_requests': ('id',),
 }
 UNIQUE_KEYS = {'orders': {('rowid',), ('employee', 'campaign', 'id')}, 'notification_jobs': {('rowid',)}}
 DEFAULTS = {
@@ -388,6 +389,7 @@ def initialize_mysql(value):
             for statement in script.split(';'):
                 if statement.strip():
                     db.execute(statement)
+        db.execute('CREATE TABLE IF NOT EXISTS order_requests (id VARCHAR(255) PRIMARY KEY, employee LONGTEXT, campaign LONGTEXT, payload LONGTEXT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin')
         validate_mysql_schema(db, server_kind)
 
 
@@ -402,6 +404,7 @@ def initialize_postgres(value):
             if not start or not end or after.strip():
                 raise ValueError('The PostgreSQL schema script is invalid.')
             db.execute(body, prepare=False)
+        db.execute('CREATE TABLE IF NOT EXISTS cbl_shop.order_requests (id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, payload TEXT)')
         rows = db.execute(
             "SELECT table_name,column_name,data_type,is_identity,is_nullable,column_default FROM information_schema.columns "
             "WHERE table_schema='cbl_shop' ORDER BY table_name,ordinal_position"

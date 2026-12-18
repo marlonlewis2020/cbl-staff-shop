@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><body style="margin:0;background:#f8f7f1;color:#143e32;font-family:Arial,sans-serif;padding:24px">
+<main style="max-width:620px;margin:auto;background:white;border-top:8px solid #62c51e;padding:30px;border-radius:16px">
+<p style="font-size:12px;letter-spacing:2px">CELEBRATION BRANDS LIMITED · STAFF SHOP</p>
+<h1>A purchase for your review.</h1><p>Hello {{prepared.employee.name}},</p>
+<p>{{prepared.created_by_name}} prepared a purchase for you in <strong>{{prepared.sale.name}}</strong>. It has not been accepted.</p>
+<table style="width:100%">{% for line in prepared.lines %}<tr><td style="padding:8px 0">{{line.quantity}} {{line.uom}} · {{line.description}}</td><td>JMD {{'{:,.2f}'.format(line.total_cents/100)}}</td></tr>{% endfor %}</table>
+<h2>Total: JMD {{'{:,.2f}'.format(prepared.total_cents/100)}}</h2>
+<p>Collection: {{prepared.location}} · {{prepared.sale.pickup_date or 'To be confirmed'}}</p>
+<p>Sign in as the employee named above to review every item, the payment schedule and all terms. You may approve, reject, or flag this as a fraudulent purchase.</p>
+<p style="margin:30px 0"><a style="background:#174337;color:white;padding:15px 20px;text-decoration:none;border-radius:8px" href="{{link}}">Review purchase request</a></p>
+<p>Approval closes at {{prepared.expires_at}} (exclusive deadline; Jamaica time).</p>
+<p>No order, invoice or payroll authorization exists until you approve. Once accepted, the order awaits admin validation and you receive a proforma invoice. Never share your sign-in code.</p>
+</main></body></html>

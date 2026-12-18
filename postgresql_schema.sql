@@ -69,6 +69,10 @@ CREATE TABLE cbl_shop.orders (
     UNIQUE (employee, campaign, id)
 );
 
+CREATE TABLE cbl_shop.order_requests (
+    id TEXT PRIMARY KEY, employee TEXT, campaign TEXT, payload TEXT
+);
+
 CREATE TABLE cbl_shop.pickup_response_tokens (
     id TEXT PRIMARY KEY,
     order_id TEXT,

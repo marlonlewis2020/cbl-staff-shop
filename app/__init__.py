@@ -9,7 +9,7 @@ from flask_wtf.csrf import CSRFProtect
 from flask_session import Session
 from cachelib import FileSystemCache
 from dotenv import load_dotenv
-from .domain import LOCATIONS, SALE_CATEGORIES, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category, pack_prices
+from .domain import LOCATIONS, SALE_CATEGORIES, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category, pack_prices, requires_validation
 from .database import connect, database_path, initialize_postgres, initialize_mysql, postgres, mysql, external
 ROOT=Path(__file__).resolve().parent.parent
 DECLARATION_VERSION='2026-12-employee-shop-1'
@@ -129,6 +129,16 @@ def create_app(test_config=None):
         u=employee()
         if u['sub'] not in admins():abort(403)
         return u
+    def build_order_payload(u,sale,lines,total,terms,location,key):
+        if not demo:
+            from .bamboohr import BambooHRRequestError, failure_code
+            try:department=bamboo.department(u['bamboo_id'])
+            except BambooHRRequestError as error:
+                app.logger.warning('Order department lookup failed [%s]; department recorded as unknown.',failure_code(error))
+                department=None
+            if not department:app.logger.warning('Order department unavailable; department recorded as unknown.')
+            u=dict(u,department=department)
+        return dict(id=key,invoice_number='CBL-'+key.upper(),employee=u,department_lookup_unavailable=not demo and not bool(u.get('department')),order_date=now().isoformat(),location=location,sale_id=sale['id'],sale_name=sale['name'],pickup_date=sale['pickup_date'] or 'To be confirmed',lines=lines,subtotal_cents=total,total_cents=total,payments=terms['schedule'],payment_method=terms['method'],payment_terms=terms,payment_status='Awaiting COD payment' if terms['method']=='cod' else 'Awaiting payroll recovery',eligibility_snapshot=dict(minimum_tenure_months=sale.get('minimum_tenure_months',0),hire_date=u.get('hire_date')),authorization=terms['authorization'],authorization_timestamp=now().isoformat(),employee_signature=u['name'],signature_method='Authenticated checkbox authorization',pc_officer='',customer_service_representative='',sales_order_number='',invoice_email_status='demo_not_sent' if demo else 'pending',order_status='Submitted - awaiting approval',payroll_status='Not applicable - COD' if terms['method']=='cod' else 'Not submitted',demo=demo)
     from werkzeug.exceptions import HTTPException
     @app.errorhandler(HTTPException)
     def http_failure(error):
@@ -176,8 +186,9 @@ def create_app(test_config=None):
         return render_template('shop.html',demo=demo,user=session.get('user'),locations=LOCATIONS,configured=bool(admins()),owner_setup_needed=not owners(),is_admin=session.get('user',{}).get('sub') in admins())
     @app.get('/my-orders')
     def my_orders():
-        employee()
-        return render_template('my_orders.html')
+        u=employee()
+        from .order_requests import list_requests
+        return render_template('my_orders.html',order_requests=list_requests(app,u['sub']))
     @app.post('/auth/demo')
     def demo_login():
         if not demo:abort(404)
@@ -234,17 +245,7 @@ def create_app(test_config=None):
             if not demo:
                 if os.getenv('LIVE_ORDERS_ENABLED')!='true':raise ValueError('Live ordering has not been enabled.')
             if data.get('quoted_total_cents')!=total:raise ValueError('Prices changed. Review the updated total and authorize again.')
-            if not demo:
-                from .bamboohr import BambooHRRequestError, failure_code
-                try:department=bamboo.department(u['bamboo_id'])
-                except BambooHRRequestError as error:
-                    app.logger.warning('Order department lookup failed [%s]; department recorded as unknown.',failure_code(error))
-                    department=None
-                if not department:app.logger.warning('Order department unavailable; department recorded as unknown.')
-                u=dict(u,department=department)
-            payments=terms['schedule']
-            text=terms['authorization']
-            payload=dict(id=key,invoice_number='CBL-'+key.upper(),employee=u,department_lookup_unavailable=not demo and not bool(u.get('department')),order_date=now().isoformat(),location=data['location'],sale_id=sale['id'],sale_name=sale['name'],pickup_date=sale['pickup_date'] or 'To be confirmed',lines=lines,subtotal_cents=total,total_cents=total,payments=payments,payment_method=terms['method'],payment_terms=terms,payment_status='Awaiting COD payment' if terms['method']=='cod' else 'Awaiting payroll recovery',eligibility_snapshot=dict(minimum_tenure_months=sale.get('minimum_tenure_months',0),hire_date=u.get('hire_date')),authorization=text,authorization_timestamp=now().isoformat(),employee_signature=u['name'],signature_method='Authenticated checkbox authorization',pc_officer='',customer_service_representative='',sales_order_number='',invoice_email_status='demo_not_sent' if demo else 'pending',order_status='Submitted - awaiting approval',payroll_status='Not applicable - COD' if terms['method']=='cod' else 'Not submitted',demo=demo)
+            payload=build_order_payload(u,sale,lines,total,terms,data['location'],key)
             with connect(app.config['DB']) as db:
                 db.execute('BEGIN IMMEDIATE')
                 old=db.execute('SELECT employee,payload FROM orders WHERE id=?',(key,)).fetchone()
@@ -312,6 +313,7 @@ def create_app(test_config=None):
             if not r or r[0]!=u['sub']:abort(404)
             o=json.loads(r[1])
             if o.get('deleted_at'):return jsonify(error='This order has been deleted.'),409
+            if requires_validation(o):return jsonify(error='This order is awaiting administrator validation.'),409
             if not o.get('pickup_reported_at') or o.get('pickup_response_answer')=='no':
                 o['pickup_reported_at']=now().isoformat()
                 if not o.get('pickup_confirmed_at'):o['order_status']='Employee reported pickup - awaiting verification'
@@ -339,10 +341,11 @@ def create_app(test_config=None):
         admin()
         from .reporting import sorted_orders
         from .dashboard_metrics import dashboard_metrics
+        from .order_requests import list_requests
         orders=sorted_orders(report_data('all'))
         sales=sorted(all_sales(),key=lambda sale:(sale['opens_at'],sale['name']),reverse=True)
         summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
-        return render_template('reports.html',sales=sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date()),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'))
+        return render_template('reports.html',sales=sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date()),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'),order_requests=list_requests(app,sale_id=request.args.get('sale_id',''),location=request.args.get('location','')))
     @app.get('/admin/reports/orders.xlsx')
     def download_report_orders():
         admin()
@@ -371,6 +374,7 @@ def create_app(test_config=None):
             if not r:abort(404)
             o=json.loads(r[0])
             if o.get('deleted_at'):return jsonify(error='Deleted orders cannot be updated.'),409
+            if requires_validation(o):return jsonify(error='Validate this employee-approved order before recording payment or collection.'),409
             for key in ['pc_officer','customer_service_representative','sales_order_number']:
                 if key in data:
                     if not isinstance(data[key],str) or len(data[key])>200:abort(400)
@@ -402,6 +406,7 @@ def create_app(test_config=None):
             if not row:abort(404)
             order=json.loads(row[0])
             if order.get('deleted_at'):return jsonify(error='Deleted orders cannot be updated. Reconcile them separately.'),409
+            if requires_validation(order):return jsonify(error='Validate this employee-approved order before recording payroll deductions.'),409
             if order.get('payment_method','credit')!='credit':return jsonify(error='Payroll deductions apply only to salary-deduction orders.'),400
             payments=order.setdefault('payroll_payments',[])
             if action=='record':
@@ -719,5 +724,7 @@ def create_app(test_config=None):
     register(app,admin,ROOT)
     from .pickup_responses import register as register_pickup_responses
     register_pickup_responses(app,admin)
+    from .order_requests import register as register_order_requests
+    register_order_requests(app,admin,employee,all_sales,sale_catalog,validate_sale_limits,build_order_payload)
     sale_notifications.start_worker(app)
     return app

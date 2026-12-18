@@ -15,7 +15,7 @@
     <a class="button secondary" href="{{url_for('pickup_report',sale_id=selected_sale,location=selected_location,view=selected_view)}}">View pickup items report</a>
     <a class="button secondary" href="{{url_for('download_pickup_report',sale_id=selected_sale,location=selected_location)}}">Download pickup items Excel</a>
   </section>
-  <p class="muted">Downloads use the selected filters. The pickup items report and its download include active orders only, regardless of the order-status filter.</p>
+  <p class="muted">Downloads use the selected filters. The pickup items report and its download include active orders only and exclude orders awaiting admin validation, regardless of the order-status filter.</p>
   <div class="grid dashboard-kpis">
     <div class="panel"><small>Orders in this view</small><h2>{{summary.count}}</h2></div>
     <div class="panel"><small>Authorized purchase value in this view</small><h2>JMD {{'{:,.2f}'.format(summary.total_cents/100)}}</h2></div>
@@ -24,6 +24,7 @@
     <div class="panel"><small>Balance based on payments recorded in the shop</small><h2>JMD {{'{:,.2f}'.format(metrics.balance_cents/100)}}</h2></div>
   </div>
   <p class="muted">Participation, balances and popular items exclude deleted orders{% if metrics.excluded_deleted %} ({{metrics.excluded_deleted}} excluded from this view){% endif %}; deleted orders may still need reconciliation. Balances subtract recorded payroll deductions and COD receipts only. Payroll schedules are not payments, and unrecorded or historical deductions may make these balances higher than the actual amount owed.</p>
+  {% include 'order_request_dashboard.html' %}
 
   <section class="panel dashboard-section">
     <h2>Balance and participation by pickup location</h2>
@@ -78,6 +79,7 @@
   <h2>Orders ({{orders|length}})</h2><div id="error" role="alert"></div>
   <div class="panel scroll"><table><thead><tr><th>Employee / sale</th><th>Order</th><th>Items ordered</th><th>Value</th><th>Payment</th><th>Collection</th><th>Actions</th></tr></thead><tbody>
   {% for o in orders %}
+    {% set awaiting_validation = o.get('source')=='admin_request' and not o.get('validated_at') %}
     <tr>
       <td>{{o.employee.name}}<br>{{o.employee.employee_id}} · {{o.location}}<br>{{o.sale_name}}<br>Department: {{o.employee.get('department') or 'Unknown'}}</td>
       <td><a href="{{url_for('invoice',order_id=o.id)}}">{{o.id}}</a><br><small>Ordered: {{o.order_date}}<br>{{o.order_status}}<br>Payroll: {{o.payroll_status}}<br>Excel: {{o.sync_status}}</small></td>
@@ -87,7 +89,7 @@
         {% if o.get('payment_method')!='cod' %}
         <br>{{o.payments|length}} scheduled installment(s)
         {% if o.get('payroll_payments') %}<details><summary>Recorded payroll deductions</summary><ul class="dashboard-payment-list">{% for p in o.payroll_payments %}<li>{{p.date}} · JMD {{'{:,.2f}'.format(p.amount_cents/100)}} · {{p.reference}}<br><small>Recorded by {{p.recorded_by}} on {{p.recorded_at}}{% if p.get('voided_at') %}<br>Voided by {{p.voided_by}} on {{p.voided_at}}: {{p.void_reason}}{% endif %}</small>{% if not p.get('voided_at') and not o.get('deleted_at') %}<br><button type="button" class="secondary" data-void-payment="{{o.id}}" data-payment-id="{{p.id}}">Void incorrect entry</button>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
-        {% if not o.get('deleted_at') %}<details><summary>Record payroll deduction</summary><form class="dashboard-payment-form" data-payroll-order="{{o.id}}">
+        {% if not o.get('deleted_at') and not awaiting_validation %}<details><summary>Record payroll deduction</summary><form class="dashboard-payment-form" data-payroll-order="{{o.id}}">
           <label>Amount (JMD)<input name="amount" inputmode="decimal" required placeholder="0.00" pattern="[0-9]{1,12}([.][0-9]{1,2})?"></label>
           <label>Deduction date<input name="date" type="date" min="{{o.order_date[:10]}}" max="{{today}}" required></label>
           <label>Unique reference<input name="reference" maxlength="200" required></label>
@@ -97,13 +99,14 @@
       </td>
       <td>{% if o.get('pickup_confirmed_at') %}{% if o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at') %}<strong class="deleted-note">Disputed: employee reports not collected</strong><br>{% endif %}Confirmed {{o.pickup_confirmed_at}}<br>Reference: {{o.collection_signature_reference}}{% elif o.get('pickup_response_answer')=='no' %}Employee reports not yet collected{% elif o.get('pickup_reported_at') %}Employee reported {{o.pickup_reported_at}}{% else %}Awaiting pickup{% endif %}</td>
       <td><div class="action-group">
+        {% if o.get('source')=='admin_request' and not o.get('validated_at') and not o.get('deleted_at') %}<form action="{{url_for('validate_prepared_order',order_id=o.id)}}" method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><button type="submit">Validate employee-approved order</button></form>{% endif %}
         <a class="button secondary" href="/orders/{{o.id}}/invoice" target="_blank" rel="noopener">Invoice</a><button type="button" class="secondary" data-invoice-email="{{o.id}}">Email invoice</button>
-        {% if not o.get('deleted_at') %}<button type="button" class="danger" data-delete-order="{{o.id}}">Delete order</button>{% if o.get('payment_method')=='cod' and not o.get('payment_received_at') %}<button type="button" data-cod="{{o.id}}">Record COD payment</button>{% endif %}<button type="button" class="secondary" data-official="{{o.id}}">Update official fields</button>{% if not o.get('pickup_confirmed_at') or (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) %}<button type="button" data-confirm="{{o.id}}">Confirm signed collection</button>{% endif %}{% else %}<span class="deleted-note">Deleted{% if o.get('deletion_requires_reconciliation') %} · Review payment / collection / SharePoint{% endif %}</span>{% endif %}
+        {% if not o.get('deleted_at') %}<button type="button" class="danger" data-delete-order="{{o.id}}">Delete order</button>{% if not awaiting_validation %}{% if o.get('payment_method')=='cod' and not o.get('payment_received_at') %}<button type="button" data-cod="{{o.id}}">Record COD payment</button>{% endif %}<button type="button" class="secondary" data-official="{{o.id}}">Update official fields</button>{% if not o.get('pickup_confirmed_at') or (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) %}<button type="button" data-confirm="{{o.id}}">Confirm signed collection</button>{% endif %}{% endif %}{% else %}<span class="deleted-note">Deleted{% if o.get('deletion_requires_reconciliation') %} · Review payment / collection / SharePoint{% endif %}</span>{% endif %}
       </div></td>
     </tr>
   {% else %}<tr><td colspan="7">No orders match these filters.</td></tr>{% endfor %}
   </tbody></table></div>
-  <p class="muted">The Excel + pickup sign-off export includes Orders, Order Items, Payroll Schedule and a blank employee signature column on the printable Pickup Sign-off sheet. Employee pickup reports do not automatically confirm collection or payroll deduction. Payment schedules exclude deleted orders and are not proof of payroll deduction. COD orders appear in payment terms, not the payroll schedule.</p>
+  <p class="muted">The Excel + pickup sign-off export includes Orders, Order Items, Payroll Schedule and a blank employee signature column on the printable Pickup Sign-off sheet. Employee pickup reports do not automatically confirm collection or payroll deduction. Payment schedules exclude deleted orders and orders awaiting admin validation and are not proof of payroll deduction. COD orders appear in payment terms, not the payroll schedule.</p>
 </div>
 {% endblock %}
 {% block scripts %}

@@ -5,7 +5,7 @@ from email.message import EmailMessage
 from urllib.parse import urlparse
 from flask import request,render_template,redirect,url_for,abort,jsonify,flash
 from itsdangerous import URLSafeTimedSerializer,BadSignature
-from .domain import now
+from .domain import now, requires_validation
 from .email_auth import send_message
 from .database import connect, external
 
@@ -22,7 +22,7 @@ def pickup_recipients(app,sale):
     with connect(app.config['DB']) as db:orders=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE campaign=?',(sale['id'],))]
     groups={};failed=0;recipients=[];bamboo=app.extensions['bamboohr']
     for order in orders:
-        if not order.get('deleted_at'):groups.setdefault(order['employee']['sub'],[]).append(order)
+        if not order.get('deleted_at') and not requires_validation(order):groups.setdefault(order['employee']['sub'],[]).append(order)
     for subject,items in groups.items():
         try:
             bid=items[0]['employee'].get('bamboo_id')
@@ -49,7 +49,7 @@ def send_pickup_email(app,user,sale,kind,shop_url):
             row=db.execute('SELECT payload FROM orders WHERE id=?',(original['id'],)).fetchone()
             if not row:continue
             order=json.loads(row[0])
-            if order.get('deleted_at'):continue
+            if order.get('deleted_at') or requires_validation(order):continue
             rid=secrets.token_urlsafe(32)
             db.execute('UPDATE pickup_response_tokens SET revoked=1 WHERE order_id=? AND used_at IS NULL',(order['id'],))
             db.execute('INSERT INTO pickup_response_tokens(id,order_id,subject,email,bamboo_id,expires) VALUES(?,?,?,?,?,?)',(rid,order['id'],user['sub'],user['email'],user['bamboo_id'],time.time()+hours*3600))

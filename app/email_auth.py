@@ -116,6 +116,7 @@ def register_email_auth(app,bamboo):
                                 user=candidate;access_version=access[1] if access else 0
                     db.execute('UPDATE login_codes SET consumed=1 WHERE id=?',(cid,))
         if not user:return render_template('login.html',stage='verify',error=failure or 'Code invalid, expired or unavailable. Request a new code if needed.'),400
+        review_next=session.get('order_review_next')
         declaration_version=session.get('declaration_version');session.clear();session['declaration_version']=declaration_version;session['user']=user;session['verified_email']=user['email'];session['access_version']=access_version;session['db_generation']=session_generation(dbpath);app.session_interface.regenerate(session);session.permanent=True
         flash('Signed in successfully.','success')
-        return redirect('/')
+        return redirect(review_next or '/')

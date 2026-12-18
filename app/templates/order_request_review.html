@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel receipt">
+  <span class="eyebrow">Your decision matters</span><h1>Review your purchase request</h1>
+  <p>Prepared by {{prepared.created_by_name}} on {{prepared.created_at}} for <strong>{{prepared.employee.name}}</strong> · {{prepared.employee.employee_id}}.</p>
+  <p><strong>Status:</strong> {{'Expired - approval closed' if expired and prepared.status=='awaiting_employee' else prepared.status|replace('_',' ')}}</p>
+  <p>{{prepared.sale.name}} · {{prepared.location}} · Pickup {{prepared.sale.pickup_date or 'To be confirmed'}}<br>Approval deadline (exclusive): {{prepared.expires_at}} · Jamaica time</p>
+  <div class="scroll"><table><thead><tr><th>Item</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>{% for line in prepared.lines %}<tr><td>{{line.description}}<br><small>{{line.sku}}</small></td><td>{{line.quantity}} {{line.uom}}</td><td>JMD {{'{:,.2f}'.format(line.total_cents/100)}}</td></tr>{% endfor %}</tbody></table></div>
+  <h2>Total: JMD {{'{:,.2f}'.format(prepared.total_cents/100)}}</h2>
+  <h2>Payment terms</h2><p>{{prepared.terms.label}}</p><p>{{prepared.terms.authorization}}</p>
+  {% for pay in prepared.terms.schedule %}<p>{{pay.month}} · JMD {{'{:,.2f}'.format(pay.amount_cents/100)}}</p>{% endfor %}
+  {% if prepared.status=='awaiting_employee' %}
+  <div class="notice">This request does not reserve your sale allowance. Your eligibility and combined orders will be checked when you approve. Approval creates an order awaiting admin validation, not a confirmed collection or payment.</div>
+  {% if not expired %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="review_token" value="{{review_token}}"><input type="hidden" name="decision" value="accept">
+    <label class="consent"><input type="checkbox" name="authorize" value="yes" required><span>I have reviewed every item, the total, payment method and schedule above, and I accept the displayed personal-use, no-resale and payment authorization terms.</span></label>
+    <label class="consent"><input type="checkbox" name="confirm_shop" value="yes" required><span>I confirm this purchase is mine. I understand CBL employee eligibility and cumulative sale limits apply, orders are subject to approval and stock availability, and employees found in breach of the expected shop terms waive their right to an appeal.</span></label>
+    <button type="submit" class="full">Accept all terms &amp; approve purchase</button>
+  </form>
+  {% endif %}
+  <details style="margin-top:24px"{% if expired %} open{% endif %}><summary>Reject this request or report fraud</summary><p>Neither action authorizes a purchase or any deductions. Fraud reports appear in the admin dashboard for investigation.</p>
+  {% for decision,label in [('reject','Reject purchase'),('fraud','Report fraudulent purchase')] %}
+  <form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="decision" value="{{decision}}">
+    <label>Note for administrators (optional)<textarea name="note" maxlength="500" rows="3" style="width:100%"></textarea></label>
+    <button type="submit" class="{{'danger' if decision=='fraud' else 'secondary'}}">{{label}}</button>
+  </form>{% endfor %}</details>
+  {% elif prepared.status=='accepted' %}<p><a class="button" href="{{url_for('invoice',order_id=prepared.id)}}">View proforma invoice</a></p>
+  {% else %}<p>No purchase was authorized. {% if prepared.employee_note %}Your note: {{prepared.employee_note}}{% endif %}</p>{% endif %}
+  <p><a href="{{url_for('my_orders')}}">My orders &amp; requests</a></p>
+</section>
+{% endblock %}

@@ -2,6 +2,14 @@ document.querySelectorAll('[data-cod]').forEach(button=>button.onclick=async()=>
   const reference=prompt('COD payment receipt reference:');if(!reference)return;
   try{await api('/admin/orders/'+encodeURIComponent(button.dataset.cod),{cod_payment_received:true,payment_reference:reference},{button});location.reload()}catch(error){showActionError(error)}
 });
+document.querySelectorAll('[data-resend-request]').forEach(button=>button.onclick=async()=>{
+  try{
+    await api('/admin/order-requests/'+encodeURIComponent(button.dataset.resendRequest)+'/resend',{},{
+      button,success:result=>({message:result.email_status==='sent'?'Employee review email sent.':'Review email failed. Check the delivery status and retry.',type:result.email_status==='sent'?'success':'warning'}),persist:true
+    });
+    location.reload();
+  }catch(error){showActionError(error)}
+});
 document.querySelectorAll('[data-confirm]').forEach(button=>button.onclick=async()=>{
   const reference=prompt('Signed pickup sheet reference (e.g. sale, sheet and row):');if(!reference)return;
   try{await api('/admin/orders/'+encodeURIComponent(button.dataset.confirm),{confirm_pickup:true,collection_signature_reference:reference},{button});location.reload()}catch(error){showActionError(error)}

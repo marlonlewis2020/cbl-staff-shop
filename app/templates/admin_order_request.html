@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel receipt">
+  <span class="eyebrow">Employee-assisted ordering</span>
+  <h1>Prepare an employee order</h1>
+  <p>Select an existing employee and prepare their purchase. Only the employee can authorize the terms. No order or invoice is created until they approve.</p>
+  <div class="notice">Admin entry and employee approval are available through the end of the scheduled pickup day in Jamaica. Without a pickup date, the normal closing time applies. Awaiting requests do not reserve sale allowance.</div>
+  <div id="error" role="alert"></div>
+  <form id="request-form">
+    <label for="request-employee">Existing employee</label>
+    <select id="request-employee" required><option value="">Choose employee</option>{% for person in people %}<option value="{{person.bamboo_id}}">{{person.name}} · {{person.email}}</option>{% endfor %}</select>
+    <label for="request-sale">Sale</label>
+    <select id="request-sale" required><option value="">Choose sale</option>{% for sale in sales %}<option value="{{sale.id}}">{{sale.name}} · Pickup {{sale.pickup_date or 'not set'}}</option>{% endfor %}</select>
+    <label for="request-payment">Payment method</label><select id="request-payment" required disabled></select>
+    <label for="request-location">Collection location</label><select id="request-location" required disabled></select>
+    <fieldset style="margin-top:20px"><legend>Items</legend><div id="request-lines"></div><button id="request-add" type="button" class="secondary" disabled>Add product</button></fieldset>
+    <p id="request-catalog-status" role="status">Select a sale to load available products.</p>
+    <button id="request-preview" type="submit" class="full" disabled>Review proposed order</button>
+  </form>
+  <section id="request-review" hidden aria-live="polite">
+    <h2>Confirm the proposal</h2><div id="request-summary"></div>
+    <p>The employee must review and accept these terms themselves. Sending does not authorize deductions.</p>
+    <button id="request-send" type="button" class="full">Send to employee for approval</button>
+  </section>
+  <p><a href="/admin/reports">View requests and employee decisions in the dashboard</a></p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script id="request-sales" type="application/json">{{sales|tojson}}</script>
+<script id="request-locations" type="application/json">{{locations|tojson}}</script>
+<script src="/static/order-requests.js?v=20261217"></script>
+{% endblock %}

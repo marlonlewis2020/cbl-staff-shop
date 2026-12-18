@@ -235,6 +235,43 @@ For a single-server draft deployment: `gunicorn --workers 1 --threads 1 --bind 0
 
 Server-side sessions use Flask-Session's CacheLib backend with a file cache in `instance/sessions`. Existing filesystem sessions remain readable and keep the 30-minute lifetime. App-factory overrides use `SESSION_CACHE_DIR` to select the cache directory instead of the deprecated `SESSION_FILE_DIR`.
 
+## Admin-prepared employee purchases
+
+From **Reports → Prepare employee order**, administrators can select an existing
+BambooHR employee, sale, items, payment method and collection location, then review
+the proposal and send it to the employee's verified work inbox. Live ordering,
+SMTP and `SHOP_PUBLIC_URL` (public HTTPS address) must be configured. Delivery
+failures remain visible in the dashboard and review emails can be retried after
+60 seconds. Mail-server acceptance does not guarantee inbox delivery.
+
+The email opens an authenticated employee review page. Employees can also find
+requests in **My orders**. Only the named employee can approve, reject, or flag a
+fraudulent purchase. Approval requires explicit confirmation of both the complete
+payment/personal-use terms and the shop declaration. GET requests never record
+consent. Rejections and fraud reports remain visible in the admin dashboard;
+administrators can record an investigation note without authorizing the purchase.
+
+Admin entry and employee approval are permitted from sale opening through the
+end of the scheduled pickup day in Jamaica (midnight of the following day is
+exclusive). Disabled sales remain closed. Without a pickup date, the normal
+closing timestamp applies. Employee self-service ordering keeps its original
+closing time. Rejection and fraud reporting remain available after expiry.
+
+Unapproved requests are stored separately and do not reserve sale allowance or
+enter order totals, payment schedules, invoices, pickup lists or SharePoint.
+Approval rechecks current employee eligibility, blocked access, tenure and all
+cumulative sale/product limits transactionally. Changes to the sale, products,
+prices or displayed employee terms require a new proposal, not silent acceptance
+of revised terms. An approved request becomes an order **awaiting admin
+validation** and sends a proforma invoice. Repeated approval does not create
+another order or automatically resend its invoice. Admin validation is required
+before recording payments, pickup or SharePoint synchronization for these orders.
+
+Existing SQLite, PostgreSQL and MySQL/MariaDB installations create the additive
+`order_requests` table on startup. Back up before upgrading. Database backups now
+include these requests; older backups without the table require migration before
+restoring into this version.
+
 ## Configurable payment terms and tenure
 
 On the sale form, allow **salary deduction credit**, **COD**, or both. Choose **Employee chooses from allowed options** to let the employee select a method, or **Enforce one payment option** to require the selected allowed method even when both are enabled. Checkout only displays and accepts permitted choices. A changed method or sale policy invalidates the signed review and requires new authorization.

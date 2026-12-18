@@ -32,6 +32,7 @@ REPORT_NAMES = (
 )
 TABLE_COLUMNS = {
     'orders': {'id', 'employee', 'campaign', 'total', 'payload', 'sync_status'},
+    'order_requests': {'id', 'employee', 'campaign', 'payload'},
     'sales': {'id', 'payload'},
     'products': {'sku', 'payload', 'deleted'},
     'settings': {'key', 'value'},

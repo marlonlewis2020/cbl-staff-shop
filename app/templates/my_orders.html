@@ -6,6 +6,7 @@
   <p>View your orders, invoices and collection status.</p>
   <p><a class="button secondary" href="{{url_for('home')}}">Return to shop</a></p>
   <div id="error" role="alert"></div>
+  {% if order_requests %}<section aria-labelledby="employee-request-heading"><h2 id="employee-request-heading">Purchases prepared for you</h2>{% for prepared in order_requests %}<article class="history-order"><strong>{{prepared.sale.name}}</strong> · JMD {{'{:,.2f}'.format(prepared.total_cents/100)}}<p>{{'Expired - approval closed' if prepared.expired else prepared.status|replace('_',' ')}}</p><a class="button secondary" href="{{url_for('employee_order_review',request_id=prepared.id)}}">Review request</a></article>{% endfor %}</section>{% endif %}
   <div class="view-options"><input id="showdeleted" type="checkbox"><label for="showdeleted">Include deleted orders</label></div>
   <div id="history" aria-live="polite"></div>
 </section>

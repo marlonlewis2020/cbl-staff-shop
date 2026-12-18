@@ -1,0 +1,18 @@
+<section class="panel dashboard-section" aria-labelledby="request-heading">
+  <div class="row"><h2 id="request-heading">Admin-prepared purchase requests</h2><a class="button" href="{{url_for('admin_order_request_form')}}">Prepare employee order</a></div>
+  <p>Awaiting, rejected and fraud-reported requests are not accepted orders and are excluded from order totals, payment schedules and collection lists. Expired requests cannot be approved. Fraud review never authorizes a purchase.</p>
+  {% for prepared in order_requests %}
+  <article class="history-order" id="request-{{prepared.id}}">
+    <div class="row"><div><strong>{{prepared.employee.name}}</strong> · {{prepared.employee.email}}<br>{{prepared.sale.name}} · {{prepared.location}}<br><small>{{prepared.id}} · Prepared by {{prepared.created_by_name}} on {{prepared.created_at}}</small></div><strong>JMD {{'{:,.2f}'.format(prepared.total_cents/100)}}</strong></div>
+    <p><strong{% if prepared.status=='fraud_reported' %} class="deleted-note"{% endif %}>{{'Expired - approval closed' if prepared.expired else prepared.status|replace('_',' ')}}</strong>{% if prepared.get('decided_at') %} · {{prepared.decided_at}}{% endif %}</p>
+    <details><summary>Items and employee response</summary>{% for line in prepared.lines %}<p>{{line.quantity}} {{line.uom}} · {{line.description}} ({{line.sku}})</p>{% endfor %}<p>{{prepared.get('employee_note') or 'No employee note.'}}</p></details>
+    <p class="muted">Review email: {{prepared.email_status}}{% if prepared.get('email_error_code') %} · {{prepared.email_error_code}}{% endif %} · Approval deadline (exclusive): {{prepared.expires_at}}</p>
+    {% if prepared.status=='awaiting_employee' and not prepared.expired %}<button type="button" class="secondary" data-resend-request="{{prepared.id}}">Resend review email</button>{% endif %}
+    {% if prepared.status=='accepted' %}<a href="{{url_for('invoice',order_id=prepared.id)}}">Accepted order &amp; proforma invoice</a>{% endif %}
+    {% if prepared.status=='fraud_reported' %}
+      {% if prepared.get('fraud_reviewed_at') %}<p>Reviewed by {{prepared.fraud_reviewed_by}} on {{prepared.fraud_reviewed_at}}: {{prepared.fraud_review_note}}</p>
+      {% else %}<form action="{{url_for('review_flagged_request',request_id=prepared.id)}}" method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><label>Investigation note<textarea name="note" maxlength="500" required style="width:100%"></textarea></label><button type="submit">Mark fraud report reviewed</button></form>{% endif %}
+    {% endif %}
+  </article>
+  {% else %}<p class="muted">No purchase requests match the sale and location filters.</p>{% endfor %}
+</section>

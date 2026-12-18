@@ -2,6 +2,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 LOCATIONS = ['Head Office','Garmex','Kingston','Logic One','Ferry','Manchester','St Ann','Montego Bay','Annotto Bay','Savanna-La-Mar']
 def now(): return datetime.now(ZoneInfo('America/Jamaica'))
+def requires_validation(order):return order.get('source')=='admin_request' and not order.get('validated_at')
 def schedule(total, months, threshold):
     periods = months[:1] if total <= threshold else months
     base, extra = divmod(total, len(periods))

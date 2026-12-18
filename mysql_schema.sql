@@ -37,6 +37,10 @@ CREATE TABLE orders (
     UNIQUE (employee, campaign, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
+CREATE TABLE order_requests (
+    id VARCHAR(255) PRIMARY KEY, employee LONGTEXT, campaign LONGTEXT, payload LONGTEXT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
 CREATE TABLE pickup_response_tokens (
     id VARCHAR(255) PRIMARY KEY, order_id LONGTEXT, subject LONGTEXT, email LONGTEXT,
     bamboo_id LONGTEXT, expires DOUBLE, used_at LONGTEXT, answer LONGTEXT, revoked BIGINT DEFAULT 0
