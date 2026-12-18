@@ -5,9 +5,10 @@ from email.message import EmailMessage
 from urllib.parse import urlparse
 from flask import request,render_template,redirect,url_for,abort,jsonify,flash
 from itsdangerous import URLSafeTimedSerializer,BadSignature
-from .domain import now, requires_validation
+from .domain import now
 from .email_auth import send_message
 from .database import connect, external
+from .order_workflow import operational, pickup_response as record_pickup_response
 
 def initialize(app):
     if not external(app.config['DB']):
@@ -22,7 +23,7 @@ def pickup_recipients(app,sale):
     with connect(app.config['DB']) as db:orders=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE campaign=?',(sale['id'],))]
     groups={};failed=0;recipients=[];bamboo=app.extensions['bamboohr']
     for order in orders:
-        if not order.get('deleted_at') and not requires_validation(order):groups.setdefault(order['employee']['sub'],[]).append(order)
+        if operational(order):groups.setdefault(order['employee']['sub'],[]).append(order)
     for subject,items in groups.items():
         try:
             bid=items[0]['employee'].get('bamboo_id')
@@ -49,7 +50,7 @@ def send_pickup_email(app,user,sale,kind,shop_url):
             row=db.execute('SELECT payload FROM orders WHERE id=?',(original['id'],)).fetchone()
             if not row:continue
             order=json.loads(row[0])
-            if order.get('deleted_at') or requires_validation(order):continue
+            if not operational(order):continue
             rid=secrets.token_urlsafe(32)
             db.execute('UPDATE pickup_response_tokens SET revoked=1 WHERE order_id=? AND used_at IS NULL',(order['id'],))
             db.execute('INSERT INTO pickup_response_tokens(id,order_id,subject,email,bamboo_id,expires) VALUES(?,?,?,?,?,?)',(rid,order['id'],user['sub'],user['email'],user['bamboo_id'],time.time()+hours*3600))
@@ -71,7 +72,7 @@ def register(app,admin):
         saved=db.execute('SELECT payload FROM orders WHERE id=?',(row[1],)).fetchone()
         if not saved:abort(404)
         order=json.loads(saved[0])
-        if order.get('deleted_at'):abort(410,description='This order has been deleted. Contact the shop administrator.')
+        if not operational(order):abort(410,description='This order is deleted, cancelled or not yet approved. Contact the shop administrator.')
         return row,order
     @app.post('/admin/sales/<sale_id>/pickup-reminder')
     def pickup_reminder(sale_id):
@@ -98,7 +99,7 @@ def register(app,admin):
     @app.post('/pickup-response/<token>')
     def pickup_response_submit(token):
         answer=request.form.get('answer')
-        if answer not in ['yes','no']:abort(400,description='Choose Collected or Not yet collected.')
+        if answer not in ['yes','no','missing']:abort(400,description='Choose all received, some items missing, or not yet collected.')
         with connect(app.config['DB']) as db:row,order=resolve(token,db)
         if row[6]:flash('Your response was already recorded.','info');return redirect(url_for('pickup_response',token=token))
         try:
@@ -112,6 +113,19 @@ def register(app,admin):
         with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');row,order=resolve(token,db)
             if not row[6]:
+                if order.get('workflow_version'):
+                    missing=[]
+                    if answer=='missing':
+                        for key,value in request.form.items():
+                            if key.startswith('missing_'):
+                                if not value.isascii() or not value.isdecimal():abort(400,description='Missing quantities must be nonnegative whole numbers.')
+                                if int(value):missing.append(dict(line_id=key[8:],quantity=int(value)))
+                    record_pickup_response(order,answer,missing,row[2],'email')
+                    db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(order),order['id']))
+                    db.execute('UPDATE pickup_response_tokens SET used_at=?,answer=? WHERE id=?',(now().isoformat(),answer,row[0]))
+                    db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),row[2],'email_pickup_response',json.dumps({'order_id':order['id'],'answer':answer})))
+                    flash('Thank you. Your pickup response has been recorded.','success')
+                    return redirect(url_for('pickup_response',token=token))
                 stamp=now().isoformat();order.update(pickup_response_answer=answer,pickup_response_at=stamp,pickup_response_source='email')
                 if answer=='yes':
                     order.setdefault('pickup_reported_at',stamp)

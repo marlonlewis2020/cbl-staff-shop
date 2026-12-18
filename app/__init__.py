@@ -11,8 +11,9 @@ from cachelib import FileSystemCache
 from dotenv import load_dotenv
 from .domain import LOCATIONS, SALE_CATEGORIES, now, quote, schedule, check_tenure, payment_terms, product_selection, product_in_sale, product_category, pack_prices, requires_validation
 from .database import connect, database_path, initialize_postgres, initialize_mysql, postgres, mysql, external
+from .order_workflow import operational, counts_toward_limit, initialize_order, pickup_response, save_order, approve_saved_order, delete_saved_order, require_version, reason_from
 ROOT=Path(__file__).resolve().parent.parent
-DECLARATION_VERSION='2026-12-employee-shop-1'
+DECLARATION_VERSION='2026-12-order-approval-2'
 DECLARATION_POINTS=('employee','limits','payment','disclaimer')
 
 def create_app(test_config=None):
@@ -22,6 +23,7 @@ def create_app(test_config=None):
     if not demo and (not secret or len(secret)<32): raise RuntimeError('Set SECRET_KEY to 32+ random characters.')
     app.config.update(SECRET_KEY=secret or secrets.token_hex(32),DEMO=demo,SESSION_TYPE='cachelib',SESSION_CACHE_DIR=str(ROOT/'instance/sessions'),SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('SESSION_COOKIE_SECURE')=='true',PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),DB=database_path(os.getenv('DATABASE_PATH','instance/orders.sqlite'),ROOT))
     if test_config:app.config.update(test_config)
+    app.config.setdefault('CHANGE_REQUESTS_PATH',os.getenv('CHANGE_REQUESTS_PATH') or str((ROOT/'instance' if external(app.config['DB']) else Path(app.config['DB']).parent)/'change_requests.json'))
     app.config['SESSION_CACHELIB']=FileSystemCache(app.config['SESSION_CACHE_DIR'],threshold=500,mode=0o600)
     if postgres(app.config['DB']):initialize_postgres(app.config['DB'])
     elif mysql(app.config['DB']):initialize_mysql(app.config['DB'])
@@ -82,7 +84,8 @@ def create_app(test_config=None):
         return {sku:item for sku,item in items.items() if product_in_sale(item,sale)}
     def validate_sale_limits(db,user,sale,lines,total):
         previous=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE employee=? AND campaign=?',(user['sub'],sale['id']))]
-        previous=[o for o in previous if not o.get('deleted_at') or o.get('deletion_requires_reconciliation')]
+        previous=[o for o in previous if counts_toward_limit(o)]
+        if sale.get('order_policy','multiple')=='one' and previous:raise ValueError('This sale allows one order per employee. An existing order already uses your allowance.')
         used=sum(o['total_cents'] for o in previous)
         if sale['max_spend_cents'] and total+used>sale['max_spend_cents']:raise ValueError('Your spending limit for this sale would be exceeded.')
         combined=[l for order in previous for l in order['lines']]+lines
@@ -139,6 +142,8 @@ def create_app(test_config=None):
             if not department:app.logger.warning('Order department unavailable; department recorded as unknown.')
             u=dict(u,department=department)
         return dict(id=key,invoice_number='CBL-'+key.upper(),employee=u,department_lookup_unavailable=not demo and not bool(u.get('department')),order_date=now().isoformat(),location=location,sale_id=sale['id'],sale_name=sale['name'],pickup_date=sale['pickup_date'] or 'To be confirmed',lines=lines,subtotal_cents=total,total_cents=total,payments=terms['schedule'],payment_method=terms['method'],payment_terms=terms,payment_status='Awaiting COD payment' if terms['method']=='cod' else 'Awaiting payroll recovery',eligibility_snapshot=dict(minimum_tenure_months=sale.get('minimum_tenure_months',0),hire_date=u.get('hire_date')),authorization=terms['authorization'],authorization_timestamp=now().isoformat(),employee_signature=u['name'],signature_method='Authenticated checkbox authorization',pc_officer='',customer_service_representative='',sales_order_number='',invoice_email_status='demo_not_sent' if demo else 'pending',order_status='Submitted - awaiting approval',payroll_status='Not applicable - COD' if terms['method']=='cod' else 'Not submitted',demo=demo)
+    from .change_requests import register as register_change_requests
+    register_change_requests(app,admin,owners)
     from werkzeug.exceptions import HTTPException
     @app.errorhandler(HTTPException)
     def http_failure(error):
@@ -255,11 +260,10 @@ def create_app(test_config=None):
                 current=db.execute('SELECT payload FROM sales WHERE id=?',(sale['id'],)).fetchone()
                 if not current or json.loads(current[0])!=sale:raise ValueError('Sale or prices changed. Review and authorize again.')
                 validate_sale_limits(db,u,sale,lines,total)
+                initialize_order(payload)
+                from .order_documents import issue_document
+                issue_document(db,payload,'proforma',u['sub'],'Awaiting warehouse review and stock confirmation.')
                 db.execute('INSERT INTO orders(id,employee,campaign,total,payload,sync_status) VALUES(?,?,?,?,?,?)',(key,u['sub'],sale['id'],total,json.dumps(payload),'demo' if demo else 'pending'))
-            if not demo:
-                from .invoice_email import deliver_invoice
-                payload=deliver_invoice(app,key,automatic=True)
-            else:payload['invoice_email_status']='demo_not_sent'
             return jsonify(payload),201
         except (ValueError,TypeError,AttributeError) as e:return jsonify(error=str(e)),400
     @app.get('/api/orders')
@@ -275,16 +279,32 @@ def create_app(test_config=None):
     @app.get('/orders/<order_id>/invoice')
     def invoice(order_id):
         u,o=accessible_order(order_id)
-        return render_template('invoice.html',order=o)
+        from .order_documents import document_order
+        try:document=document_order(o,request.args.get('document_id'))
+        except ValueError:abort(404)
+        return render_template('invoice.html',order=document,document_history=o.get('documents',[]))
     @app.get('/orders/<order_id>/invoice.pdf')
     def invoice_download(order_id):
         u,o=accessible_order(order_id)
+        from .order_documents import document_order
+        try:o=document_order(o,request.args.get('document_id'))
+        except ValueError:abort(404)
         from .invoice_pdf import invoice_pdf
-        return send_file(invoice_pdf(o),as_attachment=True,download_name=o.get('invoice_number','CBL-'+o['id'].upper())+'.pdf',mimetype='application/pdf')
+        return send_file(invoice_pdf(o),as_attachment=True,download_name=o.get('document_number',o.get('invoice_number','CBL-'+o['id'].upper()))+'.pdf',mimetype='application/pdf')
     @app.post('/api/orders/<order_id>/invoice-email')
     def invoice_email(order_id):
         u,o=accessible_order(order_id)
         if demo:return jsonify(error='Email delivery is disabled in demo mode.'),409
+        if o.get('workflow_version'):
+            from .order_documents import enqueue_document
+            with connect(app.config['DB']) as db:
+                db.begin_write()
+                o=json.loads(db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()[0])
+                data=request.get_json() or {}
+                try:enqueue_document(db,o,data.get('document_id') or o['current_document_id'],u['sub'])
+                except ValueError as error:return jsonify(error=str(error)),409
+                db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(o),order_id))
+            return jsonify(status='queued'),202
         from .invoice_email import deliver_invoice
         try:o=deliver_invoice(app,order_id)
         except ValueError as e:return jsonify(error=str(e)),429
@@ -300,10 +320,7 @@ def create_app(test_config=None):
         with connect(app.config['DB']) as db:
             db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload,sync_status FROM orders WHERE id=?',(order_id,)).fetchone();o=json.loads(r[0])
             if o.get('deleted_at'):return jsonify(o)
-            processed=bool(o.get('pickup_reported_at') or o.get('pickup_confirmed_at') or o.get('payment_received_at') or any(not p.get('voided_at') for p in o.get('payroll_payments',[])) or r[1] in ['sending','synced','uncertain'] or o.get('payroll_status','Not submitted') not in ['Not submitted','Not applicable - COD'])
-            o.update(deleted_at=now().isoformat(),deleted_by=u['sub'],deletion_reason=reason.strip(),order_status_before_deletion=o['order_status'],order_status='Deleted',deletion_requires_reconciliation=processed,sync_status_before_deletion=r[1])
-            db.execute('UPDATE orders SET payload=?,sync_status=? WHERE id=?',(json.dumps(o),'deletion_review' if processed else 'deleted',order_id))
-            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'delete_order',json.dumps(dict(order_id=order_id,reason=reason.strip(),requires_reconciliation=processed))))
+            delete_saved_order(db,o,r[1],u['sub'],reason.strip())
         return jsonify(o)
     @app.post('/api/orders/<order_id>/pickup')
     def report_pickup(order_id):
@@ -313,7 +330,13 @@ def create_app(test_config=None):
             if not r or r[0]!=u['sub']:abort(404)
             o=json.loads(r[1])
             if o.get('deleted_at'):return jsonify(error='This order has been deleted.'),409
-            if requires_validation(o):return jsonify(error='This order is awaiting administrator validation.'),409
+            if not operational(o):return jsonify(error='This order is awaiting administrator approval or validation.'),409
+            if o.get('workflow_version') or (request.get_json() or {}).get('answer'):
+                data=request.get_json() or {}
+                if o.get('workflow_version'):require_version(o,data)
+                pickup_response(o,data.get('answer'),data.get('missing',[]),u['sub'],'app')
+                save_order(db,o,u['sub'],'employee_pickup_response',{'answer':data.get('answer')})
+                return jsonify(o)
             if not o.get('pickup_reported_at') or o.get('pickup_response_answer')=='no':
                 o['pickup_reported_at']=now().isoformat()
                 if not o.get('pickup_confirmed_at'):o['order_status']='Employee reported pickup - awaiting verification'
@@ -321,16 +344,19 @@ def create_app(test_config=None):
                 db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(o),order_id))
                 db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'employee_reported_pickup',order_id))
         return jsonify(o)
-    def report_data(default_view='active',*,view=None):
-        with connect(app.config['DB']) as db:orders=[dict(json.loads(r[0]),sync_status=r[1]) for r in db.execute('SELECT payload,sync_status FROM orders ORDER BY rowid DESC')]
-        selected=request.args.get('sale_id','');location=request.args.get('location','')
+    def filter_report_orders(orders,default_view='active',*,view=None):
+        selected=request.args.get('sale_id','');location=request.args.get('location','');approval=request.args.get('approval','all')
+        if approval not in ('all','approved','pending'):abort(400,description='Choose a valid approval filter.')
         if view is None:view=request.args.get('view',default_view)
         orders=[o for o in orders if view=='all' or (bool(o.get('deleted_at')) if view=='deleted' else not o.get('deleted_at'))]
-        return [o for o in orders if (not selected or o['sale_id']==selected) and (not location or o['location']==location)]
+        return [o for o in orders if (not selected or o['sale_id']==selected) and (not location or o['location']==location) and (approval=='all' or o.get('approval_state')==approval or (approval=='approved' and not o.get('workflow_version') and not o.get('approval_state')))]
+    def report_data(default_view='active',*,view=None):
+        with connect(app.config['DB']) as db:orders=[dict(json.loads(r[0]),sync_status=r[1]) for r in db.execute('SELECT payload,sync_status FROM orders ORDER BY rowid DESC')]
+        return filter_report_orders(orders,default_view,view=view)
     @app.get('/admin/dashboard')
     def dashboard():
         admin()
-        return redirect(url_for('reports',**{key:request.args[key] for key in ('sale_id','location','view') if key in request.args}))
+        return redirect(url_for('reports',**{key:request.args[key] for key in ('sale_id','location','view','approval') if key in request.args}))
     @app.get('/admin/export.xlsx')
     def download_sales():
         admin()
@@ -344,8 +370,46 @@ def create_app(test_config=None):
         from .order_requests import list_requests
         orders=sorted_orders(report_data('all'))
         sales=sorted(all_sales(),key=lambda sale:(sale['opens_at'],sale['name']),reverse=True)
+        selected_sale=request.args.get('sale_id','');selected_location=request.args.get('location','')
+        selected_view=request.args.get('view','all');selected_approval=request.args.get('approval','all')
+        history_sales=[sale for sale in sales if not selected_sale or sale['id']==selected_sale]
+        if selected_location or selected_view not in ('','all') or selected_approval!='all':
+            matching_sales={order['sale_id'] for order in orders}
+            history_sales=[sale for sale in history_sales if sale['id'] in matching_sales]
         summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
-        return render_template('reports.html',sales=sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date()),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'),order_requests=list_requests(app,sale_id=request.args.get('sale_id',''),location=request.args.get('location','')))
+        return render_template('reports.html',sales=sales,history_sales=history_sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date(),selected_location),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=selected_sale,selected_location=selected_location,selected_view=selected_view,selected_approval=selected_approval,order_requests=list_requests(app,sale_id=selected_sale,location=selected_location))
+    @app.post('/admin/reports/orders/bulk')
+    def bulk_report_orders():
+        user=admin();data=request.get_json()
+        if not isinstance(data,dict) or data.get('action') not in ('approve','delete'):
+            abort(400,description='Choose bulk approval or deletion.')
+        entries=data.get('orders')
+        if not isinstance(entries,list) or not entries:
+            abort(400,description='Select at least one active order.')
+        reason=reason_from(data)
+        seen=set();selected=[]
+        with connect(app.config['DB']) as db:
+            db.begin_write()
+            for entry in entries:
+                if not isinstance(entry,dict) or not isinstance(entry.get('id'),str) or not entry['id'] or entry['id'] in seen:
+                    abort(400,description='Select distinct, valid orders.')
+                seen.add(entry['id'])
+                row=db.execute('SELECT payload,sync_status FROM orders WHERE id=?',(entry['id'],)).fetchone()
+                if not row:abort(409,description='A selected order no longer exists. Refresh the reports page.')
+                order=json.loads(row[0])
+                if order.get('deleted_at') or not filter_report_orders([order],'all'):
+                    abort(409,description='A selected order is no longer active within these filters. Refresh the reports page.')
+                require_version(order,entry)
+                selected.append((order,row[1]))
+            for order,sync in selected:
+                if data['action']=='approve':
+                    if not order.get('workflow_version'):
+                        abort(409,description='Legacy orders require individual review before approval.')
+                    lines=[dict(line_id=line['line_id'],quantity=line['quantity']) for line in order['lines']]
+                    approve_saved_order(db,order,sync,user['sub'],reason,lines)
+                else:
+                    delete_saved_order(db,order,sync,user['sub'],reason)
+        return jsonify(count=len(selected),reconciliation_count=sum(bool(order.get('deletion_requires_reconciliation')) for order,_ in selected))
     @app.get('/admin/reports/orders.xlsx')
     def download_report_orders():
         admin()
@@ -360,7 +424,7 @@ def create_app(test_config=None):
     def pickup_report():
         admin()
         from .reporting import pickup_groups
-        return render_template('pickup_report.html',groups=pickup_groups(report_data(view='active')),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'))
+        return render_template('pickup_report.html',groups=pickup_groups(report_data(view='active')),sales=all_sales(),locations=LOCATIONS,selected_sale=request.args.get('sale_id',''),selected_location=request.args.get('location',''),selected_view=request.args.get('view','all'),selected_approval=request.args.get('approval','all'))
     @app.get('/admin/reports/pickup.xlsx')
     def download_pickup_report():
         admin()
@@ -375,6 +439,10 @@ def create_app(test_config=None):
             o=json.loads(r[0])
             if o.get('deleted_at'):return jsonify(error='Deleted orders cannot be updated.'),409
             if requires_validation(o):return jsonify(error='Validate this employee-approved order before recording payment or collection.'),409
+            if (data.get('cod_payment_received') is True or data.get('confirm_pickup') is True) and not operational(o):
+                return jsonify(error='Approve this order before recording payment or collection.'),409
+            if data.get('confirm_pickup') is True and any(c['status'] in ('pending','replacement_pending','credit_reconciliation') for c in o.get('discrepancies',[])):
+                return jsonify(error='Resolve outstanding pickup discrepancies before confirming collection.'),409
             for key in ['pc_officer','customer_service_representative','sales_order_number']:
                 if key in data:
                     if not isinstance(data[key],str) or len(data[key])>200:abort(400)
@@ -384,7 +452,7 @@ def create_app(test_config=None):
                 reference=data.get('payment_reference','')
                 if not isinstance(reference,str) or not reference.strip() or len(reference)>300:return jsonify(error='Enter a COD payment receipt reference.'),400
                 if not o.get('payment_received_at'):
-                    o['payment_received_at']=now().isoformat();o['payment_received_by']=u['sub'];o['payment_reference']=reference.strip();o['payment_status']='COD received'
+                    o['payment_received_at']=now().isoformat();o['payment_received_by']=u['sub'];o['payment_reference']=reference.strip();o['payment_status']='COD received';o['cod_received_cents']=o['total_cents']
             if data.get('confirm_pickup') is True:
                 reference=data.get('collection_signature_reference','').strip()
                 if not reference or len(reference)>300:return jsonify(error='Provide the signed pickup sheet reference.'),400
@@ -392,6 +460,7 @@ def create_app(test_config=None):
                     o['pickup_confirmed_at']=now().isoformat();o['pickup_confirmed_by']=u['sub'];o['collection_signature_reference']=reference;o['order_status']='Completed - collection confirmed'
                 if o.get('collection_disputed_at'):
                     o['collection_dispute_resolved_at']=now().isoformat();o['collection_dispute_resolved_by']=u['sub'];o['collection_signature_reference']=reference;o['order_status']='Completed - collection reconfirmed'
+            if o.get('workflow_version'):o['order_version']+=1
             db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(o),order_id))
             db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'admin_updated_order',json.dumps(dict(order_id=order_id,changes=data))))
         return jsonify(o)
@@ -406,7 +475,7 @@ def create_app(test_config=None):
             if not row:abort(404)
             order=json.loads(row[0])
             if order.get('deleted_at'):return jsonify(error='Deleted orders cannot be updated. Reconcile them separately.'),409
-            if requires_validation(order):return jsonify(error='Validate this employee-approved order before recording payroll deductions.'),409
+            if not operational(order):return jsonify(error='Approve or validate this order before recording payroll deductions.'),409
             if order.get('payment_method','credit')!='credit':return jsonify(error='Payroll deductions apply only to salary-deduction orders.'),400
             payments=order.setdefault('payroll_payments',[])
             if action=='record':
@@ -433,6 +502,7 @@ def create_app(test_config=None):
             if 'payment_status_before_tracking' not in order:order['payment_status_before_tracking']=order.get('payment_status','Awaiting payroll recovery')
             paid=sum(p['amount_cents'] for p in payments if not p.get('voided_at'))
             order['payment_status']=('Payroll recovery recorded in full' if paid==order['total_cents'] else 'Payroll recovery partially recorded' if paid else order['payment_status_before_tracking'])
+            if order.get('workflow_version'):order['order_version']+=1
             db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(order),order_id))
             db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'payroll_payment_'+action,json.dumps(dict(order_id=order_id,payment=payment))))
         return jsonify(order)
@@ -511,10 +581,20 @@ def create_app(test_config=None):
     @app.get('/admin')
     def admin_page():
         admin()
-        with connect(app.config['DB']) as db:queue=[dict(id=r[0],status=r[1]) for r in db.execute('SELECT id,sync_status FROM orders ORDER BY rowid DESC')]
+        with connect(app.config['DB']) as db:
+            queue=[]
+            for r in db.execute('SELECT id,sync_status,payload FROM orders ORDER BY rowid DESC'):
+                order=json.loads(r[2])
+                queue.append(dict(id=r[0],status=r[1] if operational(order) else 'awaiting_approval_or_inactive',sale_id=order['sale_id'],sale_name=order['sale_name'],employee_name=order['employee']['name'],employee_id=order['employee']['employee_id']))
         products=list(current_catalog().values());sales=all_sales()
         categories=sorted(set(SALE_CATEGORIES)|{p['category'] for p in products if p['category']}|{category for sale in sales for category in sale.get('selected_categories',[])})
         return render_template('admin.html',products=products,queue=queue,demo=demo,sales=sales,categories=categories,locations=LOCATIONS,notifications=sale_notifications.jobs(app))
+    @app.get('/admin/sales/<sale_id>/order-policy-impact')
+    def order_policy_impact(sale_id):
+        admin()
+        with connect(app.config['DB']) as db:
+            orders=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE campaign=?',(sale_id,))]
+        return jsonify(affected_employees=len({o['employee']['sub'] for o in orders if counts_toward_limit(o)}))
     @app.post('/admin/sales')
     def save_sale():
         u=admin();data=request.get_json() or {}
@@ -561,8 +641,16 @@ def create_app(test_config=None):
                 db.execute('BEGIN IMMEDIATE')
                 existing=db.execute('SELECT payload FROM sales WHERE id=?',(sale_id,)).fetchone()
                 created=not bool(existing)
+                previous_sale=json.loads(existing[0]) if existing else {}
+                order_policy=data.get('order_policy',previous_sale.get('order_policy','multiple') if existing else 'one')
+                if order_policy not in ('one','multiple'):raise ValueError('Choose One order or Multiple orders per employee.')
+                if existing and previous_sale.get('order_policy','multiple')=='multiple' and order_policy=='one':
+                    counted=[json.loads(r[0]) for r in db.execute('SELECT payload FROM orders WHERE campaign=?',(sale_id,))]
+                    if any(counts_toward_limit(o) for o in counted) and data.get('confirm_order_policy_change') is not True:
+                        return jsonify(error='Existing employees with counted orders will be blocked from further submissions. Confirm this policy change.',error_code='ORDER_POLICY_CONFIRMATION_REQUIRED'),409
                 if 'disabled_locations' not in data:disabled_locations=json.loads(existing[0]).get('disabled_locations',[]) if existing else []
                 sale=dict(id=sale_id,name=name,enabled=data.get('enabled') is True,opens_at=opening.isoformat(),closes_at=closing.isoformat(),pickup_date=pickup,max_spend_cents=data['max_spend_cents'],max_distinct_products=data['max_distinct_products'],max_total_quantity=data['max_total_quantity'],single_payment_threshold_cents=data['single_payment_threshold_cents'],payroll_months=months,payment_methods=methods,payment_selection=selection,enforced_payment_method=enforced,minimum_tenure_months=tenure,allowed_skus=allowed,product_limits=caps,product_selection_mode=product_rules['product_selection_mode'],selected_categories=product_rules['selected_categories'],disabled_locations=disabled_locations)
+                sale['order_policy']=order_policy
                 db.execute('INSERT INTO sales VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(sale_id,json.dumps(sale)))
                 db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'save_sale',json.dumps(sale)))
                 if created and not demo:job_id=sale_notifications.enqueue(db,sale,'admins',u['sub'])
@@ -715,13 +803,15 @@ def create_app(test_config=None):
                 row=db.execute('SELECT payload,deleted FROM products WHERE sku=?',(entry['sku'],)).fetchone()
                 if entry['sku']==edit_sku:
                     if not row or row[1]:abort(409,description='The product being edited is no longer available.')
-                elif row:abort(409,description='Material code '+entry['sku']+' already exists. Choose a different code.')
-                previous=json.loads(row[0]) if row else {}
+                elif row and not row[1]:abort(409,description='Material code '+entry['sku']+' already exists. Choose a different code.')
+                previous=json.loads(row[0]) if entry['sku']==edit_sku else {}
                 prepared.append(product_payload(entry,previous))
             for product in prepared:write_product(db,u,product)
         return jsonify(ok=True)
     from .integrations import register
     register(app,admin,ROOT)
+    from .order_workflow import register as register_order_workflow
+    register_order_workflow(app,admin,accessible_order)
     from .pickup_responses import register as register_pickup_responses
     register_pickup_responses(app,admin)
     from .order_requests import register as register_order_requests

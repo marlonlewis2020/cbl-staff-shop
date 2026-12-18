@@ -32,7 +32,7 @@ def seed(app):
     with sqlite3.connect(app.config['DB']) as db:db.execute("INSERT INTO settings VALUES('admins','[\"DEMO\"]')")
 
 def sale(c,**kw):
-    data=dict(id='test-sale',name='Test sale',enabled=True,opens_at='2020-01-01T09:00:00-05:00',closes_at='2099-01-01T16:00:00-05:00',pickup_date='2026-12-20',max_spend_cents=5000000,max_distinct_products=0,max_total_quantity=0,single_payment_threshold_cents=500000,payroll_months=['2027-01','2027-02','2027-03','2027-04'],allowed_skus=[],product_limits={});data.update(kw)
+    data=dict(id='test-sale',name='Test sale',enabled=True,opens_at='2020-01-01T09:00:00-05:00',closes_at='2099-01-01T16:00:00-05:00',pickup_date='2026-12-20',max_spend_cents=5000000,max_distinct_products=0,max_total_quantity=0,single_payment_threshold_cents=500000,payroll_months=['2027-01','2027-02','2027-03','2027-04'],allowed_skus=[],product_limits={},order_policy='multiple');data.update(kw)
     r=c.post('/admin/sales',json=data);assert r.status_code==200,r.data
     return data
 
@@ -41,6 +41,13 @@ def buy(c,quantity=1,sku='AA583001',uom='Case',key='12345678-1234-1234-1234-1234
     q=c.post('/api/quote',json=dict(items=items,sale_id='test-sale',payment_method=method))
     if q.status_code!=200:return q
     return c.post('/api/orders',json=dict(request_id=key,sale_id='test-sale',payment_method=method,items=items,location='Head Office',authorize=True,quote_token=q.json['quote_token'],quoted_total_cents=q.json['total_cents']))
+
+def approve_purchase(c,order):
+    response=c.post('/admin/orders/'+order['id']+'/review',json={
+        'version':order['order_version'],'action':'approve','reason':'Warehouse checked',
+        'lines':[dict(line_id=line['line_id'],quantity=line['quantity']) for line in order['lines']]})
+    assert response.status_code==200,response.json
+    return response.json
 
 def test_payments():
     assert len(schedule(500000,['2027-01','2027-02'],500000))==1
@@ -61,13 +68,22 @@ def test_navigation_is_admin_only_and_signout_is_available(system):
     for path in ['/', '/admin/reports', '/orders/'+oid+'/invoice']:
         navigation=nav(c.get(path))
         assert b'href="/admin/reports"' in navigation
+        dropdown=navigation.split(b'<details class="nav-admin">',1)[1].split(b'</details>',1)[0]
+        for href in [b'/admin',b'/admin/reports',b'/admin/access',b'/admin/change-requests']:
+            assert b'href="'+href+b'"' in dropdown
         assert b'action="/logout" method="post"' in navigation and b'Sign out' in navigation
+    for path in ['/admin','/admin/reports','/admin/access','/admin/change-requests']:
+        navigation=nav(c.get(path))
+        assert b'nav-admin-toggle is-current' in navigation
+        assert b'href="'+path.encode()+b'" aria-current="page"' in navigation
+        assert navigation.count(b'aria-current="page"')==1
     with sqlite3.connect(app.config['DB']) as db:db.execute("UPDATE settings SET value='[]' WHERE key='admins'")
     for path in ['/', '/orders/'+oid+'/invoice', '/admin/reports']:
         response=c.get(path)
         if path=='/admin/reports':assert response.status_code==403
         navigation=nav(response)
         assert b'href="/admin/reports"' not in navigation and b'href="/admin"' not in navigation
+        assert b'nav-admin' not in navigation
         assert b'Sign out' in navigation
     c.post('/logout')
     acknowledge(c)
@@ -358,6 +374,33 @@ def test_variant_batch_rejects_conflicts_without_partial_changes(system):
     with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
     assert c.post('/admin/products/variants',json={'products':[first]}).status_code==403
 
+@pytest.mark.parametrize('adding_to_existing',[False,True])
+def test_new_product_can_reuse_deleted_material_code(system,adding_to_existing):
+    app,c=system;seed(app);sale(c)
+    old_line=buy(c).json['lines'][0]
+    assert c.post('/admin/products',json={'sku':'AA583001','delete':True}).status_code==200
+    replacement=dict(sku='AA583001',name='Replacement drink',category='Other',flavour='Lime',prices={'Bottle':2500})
+    assert c.post('/admin/products/variants',json={'products':[replacement],'edit_sku':'AA583001'}).status_code==409
+    request={'products':[replacement]}
+    if adding_to_existing:
+        existing=dict(sku='EXISTING',name='Existing drink',category='Other',flavour='Mango',prices={'Bottle':1000})
+        assert c.post('/admin/products/variants',json={'products':[existing]}).status_code==200
+        existing['name']='Updated existing drink'
+        request={'products':[existing,replacement],'edit_sku':'EXISTING'}
+    result=c.post('/admin/products/variants',json=request)
+    assert result.status_code==200,result.json
+    saved=[p for p in c.get('/api/catalog').json if p['sku']=='AA583001']
+    assert len(saved)==1
+    assert saved[0]['name']==replacement['name'] and saved[0]['prices']==replacement['prices']
+    with sqlite3.connect(app.config['DB']) as db:
+        payload,deleted=db.execute("SELECT payload,deleted FROM products WHERE sku='AA583001'").fetchone()
+    assert deleted==0 and 'source_row' not in json.loads(payload) and 'pack_quantity' not in json.loads(payload)
+    assert c.get('/api/orders').json[0]['lines'][0]==old_line
+    assert c.post('/admin/products/variants',json={'products':[replacement]}).status_code==409
+    order=buy(c,sku='AA583001',uom='Bottle',key='22345678-1234-1234-1234-123456789012')
+    assert order.status_code==201
+    assert order.json['lines'][0]['unit_price_cents']==2500
+
 def test_admin_product_attributes_and_order_snapshots(system):
     from io import BytesIO
     from openpyxl import load_workbook
@@ -368,6 +411,7 @@ def test_admin_product_attributes_and_order_snapshots(system):
     for key in ['family','group_name','flavour','size_pack','pack_quantity','prices']:assert saved[key]==product[key]
     sale(c)
     order=buy(c,sku='NEW1',uom='Pack');assert order.status_code==201
+    approve_purchase(c,order.json)
     line=order.json['lines'][0]
     assert line['description']=='Fizz drink · Mango · 500 ml, 6 pack'
     assert line['uom']=='Pack' and line['unit_price_cents']==12000
@@ -544,7 +588,7 @@ def test_declaration_gates_access_and_preserves_destination(system):
     response=c.get('/login?from=shop')
     assert response.status_code==302 and response.location.startswith('/declaration?')
     page=c.get(response.location)
-    assert b'CBL Staff Shop' in page.data and b'waive their right to an appeal' in page.data
+    assert b'CBL Staff Shop' in page.data and b'forfeit any right to appeal such action' in page.data
     assert c.get('/api/sales').status_code==401
     assert c.post('/auth/demo').status_code==403
     assert c.post('/declaration',data={'employee':'yes'}).status_code==400
@@ -614,8 +658,8 @@ def test_collection_dashboard_and_export(system):
     from io import BytesIO
     from openpyxl import load_workbook
     app,c=system;seed(app);sale(c)
-    r=buy(c);oid=r.json['id']
-    assert c.post('/api/orders/'+oid+'/pickup',json={}).status_code==200
+    order=approve_purchase(c,buy(c).json);oid=order['id']
+    assert c.post('/api/orders/'+oid+'/pickup',json={'version':order['order_version'],'answer':'yes'}).status_code==200
     assert 'awaiting verification' in c.get('/api/orders').json[0]['order_status']
     assert c.post('/admin/orders/'+oid,json={'confirm_pickup':True}).status_code==400
     assert c.post('/admin/orders/'+oid,json={'confirm_pickup':True,'collection_signature_reference':'Signed sheet 1 row 2','pc_officer':'Officer A','sales_order_number':'SO-1'}).status_code==200
@@ -633,7 +677,7 @@ def test_reports_history_and_exports(system):
     from io import BytesIO
     from openpyxl import load_workbook
     app,c=system;seed(app);sale(c,single_payment_threshold_cents=0)
-    original=buy(c).json
+    original=approve_purchase(c,buy(c).json)
     old=sale(c,id='old-sale',name='Previous sale',enabled=False,opens_at='2020-01-01T09:00:00-05:00',closes_at='2021-01-01T16:00:00-05:00')
     sale(c,id='empty-sale',name='Empty past sale',enabled=False,opens_at='2018-01-01T09:00:00-05:00',closes_at='2019-01-01T16:00:00-05:00')
     records=[]
@@ -699,7 +743,7 @@ def test_reports_list_each_order_item_and_quantity(system):
     response=c.post('/api/orders',json=dict(request_id='52345678-1234-1234-1234-123456789012',sale_id='test-sale',items=items,location='Head Office',authorize=True,quote_token=quote['quote_token'],quoted_total_cents=quote['total_cents']))
     assert response.status_code==201
     order=response.json
-    row=next(row for row in c.get('/admin/reports').get_data(as_text=True).split('<tr>') if order['id'] in row)
+    row=next(row for row in c.get('/admin/reports').get_data(as_text=True).split('<tr>') if 'data-delete-order="'+order['id']+'"' in row)
     assert order['employee']['name'] in row
     for line in order['lines']:
         assert f"{line['quantity']} {escape(line['uom'])} &times; {escape(line['description'])} ({escape(line['sku'])})" in row
@@ -714,7 +758,7 @@ def test_unified_reports_filters_actions_and_legacy_redirect(system):
     from urllib.parse import parse_qs, urlsplit
     from openpyxl import load_workbook
     app,c=system;seed(app);sale(c)
-    active=buy(c).json
+    active=approve_purchase(c,buy(c).json)
     deleted=deepcopy(active)
     deleted.update(id='deleted-order',deleted_at='2026-01-01',order_status='Deleted',deletion_requires_reconciliation=True)
     deleted['employee'].update(sub='deleted-person',name='Deleted Person',employee_id='DELETED')
@@ -722,16 +766,17 @@ def test_unified_reports_filters_actions_and_legacy_redirect(system):
         db.execute('INSERT INTO orders(id,employee,campaign,total,payload) VALUES(?,?,?,?,?)',(deleted['id'],'DELETED',deleted['sale_id'],deleted['total_cents'],json.dumps(deleted)))
     default=c.get('/admin/reports').get_data(as_text=True)
     assert 'value="all" selected' in default and active['id'] in default and deleted['id'] in default
-    row=next(row for row in default.split('<tr>') if active['id'] in row)
+    row=next(row for row in default.split('<tr data-search-row') if active['id'] in row)
     assert active['order_date'] in row and 'data-delete-order="' in row and 'data-payroll-order="' in row and 'data-confirm="' in row
     assert 'Reconciliation' in default or 'Review payment / collection / SharePoint' in default
-    query='sale_id=test-sale&location=Head+Office&view=deleted'
+    query='sale_id=test-sale&location=Head+Office&view=deleted&approval=approved'
     redirect=c.get('/admin/dashboard?'+query)
     assert redirect.status_code==302 and urlsplit(redirect.location).path=='/admin/reports'
     assert parse_qs(urlsplit(redirect.location).query)==parse_qs(query)
     page=c.get(redirect.location).get_data(as_text=True)
     assert deleted['id'] in page and active['id'] not in page
-    assert '1 excluded from this view' in page and 'Participating employees · active orders</small><h2>0</h2>' in page
+    assert 'Participating employees · matching orders</small><h2>1</h2>' in page
+    assert 'including pending, cancelled or deleted orders when selected' in page
     assert page.index('class="filters"')<page.index('class="report-downloads"')<page.index('class="grid dashboard-kpis"')
     class Links(HTMLParser):
         def __init__(self):super().__init__();self.hrefs=[]
@@ -742,7 +787,7 @@ def test_unified_reports_filters_actions_and_legacy_redirect(system):
         href=next(link for link in links.hrefs if urlsplit(link).path==path)
         assert parse_qs(urlsplit(href).query)==parse_qs(query)
     pickup=next(link for link in links.hrefs if urlsplit(link).path=='/admin/reports/pickup.xlsx')
-    assert parse_qs(urlsplit(pickup).query)=={'sale_id':['test-sale'],'location':['Head Office']}
+    assert parse_qs(urlsplit(pickup).query)=={'sale_id':['test-sale'],'location':['Head Office'],'approval':['approved']}
     rows=list(load_workbook(BytesIO(c.get(pickup).data)).active.values)
     assert len(rows)==2 and rows[1][1]==active['employee']['name']
     pickup_page=c.get(next(link for link in links.hrefs if urlsplit(link).path=='/admin/reports/pickup')).get_data(as_text=True)
@@ -755,7 +800,7 @@ def test_pickup_report_groups_items_and_filters(system):
     from io import BytesIO
     from openpyxl import load_workbook
     app,c=system;seed(app);sale(c)
-    original=buy(c).json
+    original=approve_purchase(c,buy(c).json)
     old=sale(c,id='old-sale',name='Previous sale',enabled=False,opens_at='2020-01-01T09:00:00-05:00',closes_at='2021-01-01T16:00:00-05:00')
     with sqlite3.connect(app.config['DB']) as db:
         for oid,location,sub,name,quantity,sale_id,collected,deleted in [
@@ -852,6 +897,7 @@ def test_cod_enforced_and_recorded(system):
     assert 'pay JMD 3,680.00 on delivery or collection' in r.json['authorization']
     assert r.json['payroll_status']=='Not applicable - COD'
     oid=r.json['id']
+    approve_purchase(c,r.json)
     assert c.post('/admin/orders/'+oid,json={'cod_payment_received':True}).status_code==400
     assert c.post('/admin/orders/'+oid,json={'cod_payment_received':True,'payment_reference':'Receipt 123'}).json['payment_status']=='COD received'
     assert not c.get('/api/orders').json[0].get('pickup_confirmed_at')
@@ -866,6 +912,9 @@ def test_credit_declaration_is_reviewed_and_saved(system):
     quote=c.post('/api/quote',json=dict(items=items,sale_id='test-sale')).json
     expected=('I Alex Morgan, hereby declare and agree that all products purchased through the Employee Product Credit facility are strictly for my personal and household consumption. '
               'I will not resell, trade or commercially distribute these products under any circumstances. '
+              'This request is subject to warehouse approval and stock availability. I agree that unavailable items may be removed or quantities reduced before approval, '
+              'provided the total decreases. My original authorization and any reductions will remain recorded. '
+              'No scheduled deduction will increase or move earlier as a result of a stock reduction. '
               'I authorize Celebration Brands Limited to deduct the total order amount as outlined in the schedule below. '
               'In the event that my employment is terminated or separated for any reason prior to the full settlement, I agree that any remaining balance becomes immediately due and payable, and I authorize the company to withhold the outstanding amount from my final salary, severance or any other final emolument.')
     assert quote['authorization']==expected
@@ -880,7 +929,7 @@ def test_credit_declaration_is_reviewed_and_saved(system):
     assert checkout.index(b'id="authtext"')<checkout.index(b'id="schedule"')
     invoice=c.get('/orders/'+order.json['id']+'/invoice').data
     assert expected.encode() in invoice
-    assert invoice.index(b'Accepted terms:')<invoice.index(b'Payroll month')
+    assert invoice.index(expected.encode())<invoice.index(b'Payroll month')
 
 def test_employee_payment_choice_and_quote_binding(system):
     app,c=system;seed(app)
@@ -961,8 +1010,8 @@ def test_delete_access_and_admin_other_order(system):
 def test_processed_deletion_retains_limit_and_cannot_be_updated(system):
     from io import BytesIO
     from openpyxl import load_workbook
-    app,c=system;seed(app);sale(c,max_total_quantity=1);oid=buy(c).json['id']
-    c.post('/api/orders/'+oid+'/pickup',json={})
+    app,c=system;seed(app);sale(c,max_total_quantity=1);order=approve_purchase(c,buy(c).json);oid=order['id']
+    c.post('/api/orders/'+oid+'/pickup',json={'version':order['order_version'],'answer':'yes'})
     r=c.post('/api/orders/'+oid+'/delete',json={});assert r.json['deletion_requires_reconciliation']
     assert buy(c,key='22345678-1234-1234-1234-123456789012').status_code==400
     assert c.post('/api/orders/'+oid+'/pickup',json={}).status_code==409
@@ -975,17 +1024,26 @@ def test_processed_deletion_retains_limit_and_cannot_be_updated(system):
 def test_dashboard_parish_map_and_tooltip_values(system):
     from html.parser import HTMLParser
     from xml.etree import ElementTree
-    app,c=system;seed(app);sale(c);buy(c)
+    app,c=system;seed(app);sale(c);approve_purchase(c,buy(c).json)
     class Markers(HTMLParser):
-        def __init__(self):super().__init__();self.markers=[]
+        def __init__(self):super().__init__();self.markers=[];self.rows={};self.row=None
         def handle_starttag(self,tag,attrs):
             values=dict(attrs)
             if tag=='g' and 'data-map-detail' in values:self.markers.append(values)
+            if tag=='tr' and 'data-location-row' in values:self.row=values['data-location-row']
+            if tag=='button' and self.row:self.rows[self.row]=values
+        def handle_endtag(self,tag):
+            if tag=='tr':self.row=None
     parser=Markers();parser.feed(c.get('/admin/reports').get_data(as_text=True))
     assert len(parser.markers)==10
     head=next(marker for marker in parser.markers if marker['data-map-detail'].startswith('Head Office'))
     assert head['data-map-detail']=='Head Office · Employees: 1 · Recorded balance: JMD 3,680.00'
     assert head['aria-label']==head['data-map-detail'] and head['tabindex']=='0'
+    assert set(parser.rows)=={marker['data-map-location'] for marker in parser.markers}
+    assert all(button['type']=='button' and button['aria-pressed']=='false' for button in parser.rows.values())
+    filtered=Markers();filtered.feed(c.get('/admin/reports?location=Head+Office').get_data(as_text=True))
+    assert len(filtered.markers)==1 and set(filtered.rows)=={filtered.markers[0]['data-map-location']}
+    assert filtered.markers[0]['data-map-detail'].startswith('Head Office')
     response=c.get('/static/jamaica-parishes.svg')
     assert response.status_code==200
     root=ElementTree.fromstring(response.data)
@@ -994,7 +1052,7 @@ def test_dashboard_parish_map_and_tooltip_values(system):
     assert all(path.get('d') for path in paths)
 
 def test_payroll_payment_recording_corrections_and_deletion(system):
-    app,c=system;seed(app);sale(c);order=buy(c).json;oid=order['id']
+    app,c=system;seed(app);sale(c);order=approve_purchase(c,buy(c).json);oid=order['id']
     url='/admin/orders/'+oid+'/payroll-payments'
     payment=dict(action='record',amount_cents=10000,date=order['order_date'][:10],reference='Payroll-1')
     for changes in [dict(amount_cents=True),dict(amount_cents=0),dict(amount_cents=order['total_cents']+1),
@@ -1023,7 +1081,7 @@ def test_payroll_payment_recording_corrections_and_deletion(system):
 
 def test_payroll_payment_admin_only_and_cod_rejected(system):
     app,c=system;seed(app);sale(c,payment_methods=['cod'],enforced_payment_method='cod')
-    order=buy(c,method='cod').json
+    order=approve_purchase(c,buy(c,method='cod').json)
     url='/admin/orders/'+order['id']+'/payroll-payments'
     body=dict(action='record',amount_cents=1,date=order['order_date'][:10],reference='x')
     assert c.post(url,json=body).status_code==400
@@ -1032,7 +1090,7 @@ def test_payroll_payment_admin_only_and_cod_rejected(system):
 
 def test_concurrent_payroll_entries_cannot_overpay(system):
     from concurrent.futures import ThreadPoolExecutor
-    app,c=system;seed(app);sale(c);order=buy(c).json
+    app,c=system;seed(app);sale(c);order=approve_purchase(c,buy(c).json)
     url='/admin/orders/'+order['id']+'/payroll-payments'
     def submit(reference):
         client=app.test_client();acknowledge(client);client.post('/auth/demo')
@@ -1043,8 +1101,8 @@ def test_concurrent_payroll_entries_cannot_overpay(system):
 def test_invoice_ownership_and_order_terms(system):
     app,c=system;seed(app);sale(c);r=buy(c);oid=r.json['id']
     page=c.get('/orders/'+oid+'/invoice');assert page.status_code==200
-    assert b'Order invoice' in page.data and b'AA583001' in page.data and b'3,680.00' in page.data
-    assert b'2027-01' in page.data and b'not proof of payment' in page.data
+    assert b'Proforma invoice' in page.data and b'AA583001' in page.data and b'3,680.00' in page.data
+    assert b'2027-01' in page.data and b'not proof of payment' in page.data.lower()
     with c.session_transaction() as sess:sess['user']={'sub':'OTHER','name':'Other'}
     assert c.get('/orders/'+oid+'/invoice').status_code==404
     with sqlite3.connect(app.config['DB']) as db:db.execute("UPDATE settings SET value='[\"OTHER\"]' WHERE key='admins'")
@@ -1062,7 +1120,7 @@ def test_pdf_invoice_download_and_deleted_watermark(system):
     r=c.get('/orders/'+oid+'/invoice.pdf');assert r.status_code==200 and r.mimetype=='application/pdf'
     doc=fitz.open(stream=r.data,filetype='pdf');text=''.join(p.get_text() for p in doc)
     assert '3,680.00' in text and '2027-01' in text and 'AA583001' in text
-    assert 'I Alex Morgan, hereby declare' in text and 'final emolument.' in text
+    assert 'I Alex Morgan, hereby declare' in text and 'final emolument.' in ' '.join(text.split())
     assert text.index('hereby declare')<text.index('Payroll month')
     c.post('/api/orders/'+oid+'/delete',json={})
     r=c.get('/orders/'+oid+'/invoice.pdf');doc=fitz.open(stream=r.data,filetype='pdf')

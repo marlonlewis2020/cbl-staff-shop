@@ -83,3 +83,28 @@ table tbody tr:hover{background:#f8fbf5}
 }
 @media(prefers-reduced-motion:reduce){.site-nav a{transition:none}}
 @media print{body{background:#fff}.panel,.card{box-shadow:none}.scroll table{min-width:0}}
+
+/* Responsive main navigation */
+.nav-container{min-width:0}
+.nav-toggle{display:none}
+.nav-admin{position:relative}
+.nav-admin-toggle,.nav-toggle{cursor:pointer;list-style:none;user-select:none}
+.nav-admin-toggle::-webkit-details-marker,.nav-toggle::-webkit-details-marker{display:none}
+.nav-admin-toggle{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 15px;border:1px solid transparent;border-radius:12px}
+.nav-admin-toggle:hover,.nav-admin-toggle.is-current,.nav-admin[open]>.nav-admin-toggle{background:#e5efdf;color:#194e36}
+.nav-admin-toggle:focus-visible,.nav-toggle:focus-visible{outline:3px solid #2879a4;outline-offset:3px}
+.nav-admin[open] .nav-admin-toggle span{transform:rotate(180deg)}
+.nav-admin-menu{position:absolute;z-index:100;top:calc(100% + 4px);right:0;min-width:190px;padding:6px;border:1px solid #d8e5d2;border-radius:14px;background:#fff;box-shadow:0 10px 24px #123c3024}
+.site-nav .nav-admin-menu a{display:flex;width:100%;white-space:nowrap}
+@media(max-width:700px){
+  header.site-header{position:relative}
+  .brand{padding-right:80px}
+  .brand-wordmark{font-size:clamp(17px,5vw,22px)}
+  .nav-container{width:100%}
+  .nav-toggle{position:absolute;top:25px;right:18px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 11px;border:1px solid #d8e5d2;border-radius:12px;background:#fff;font-size:12px;font-weight:700}
+  .nav-toggle-icon{font-size:18px;line-height:1}
+  .site-nav{align-items:stretch;flex-direction:column;gap:2px;padding:8px 0 0}
+  .site-nav a,.site-nav .nav-signin,.site-nav button.nav-signout,.nav-admin-toggle{width:100%;min-height:44px;padding:10px 12px;font-size:14px}
+  .site-nav button.nav-signout{text-align:left}
+  .nav-admin-menu{position:static;min-width:0;margin:0 0 4px 12px;padding:4px;border-radius:12px;box-shadow:none}
+}

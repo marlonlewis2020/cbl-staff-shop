@@ -1,0 +1,10 @@
+<p>Confirm what you physically received. Reporting missing items does not automatically change your invoice or payment balance.</p>
+<label class="check-field"><input type="radio" name="answer" value="yes" required {% if answer=='yes' %}checked{% endif %}><span>All items received</span></label>
+<label class="check-field"><input type="radio" name="answer" value="no" required {% if answer=='no' %}checked{% endif %}><span>Not yet collected</span></label>
+{% if order.get('workflow_version') %}
+<label class="check-field"><input type="radio" name="answer" value="missing" required><span>Some items missing — enter quantities below</span></label>
+<div class="scroll"><table><thead><tr><th>Approved item</th><th>Approved quantity</th><th>Missing quantity</th></tr></thead><tbody>
+{% for line in order.approved_lines %}<tr><td>{{line.description}} · {{line.sku}} · {{line.uom}}</td><td>{{line.quantity}}</td><td><input name="missing_{{line.line_id}}" data-missing-line="{{line.line_id}}" type="number" min="0" max="{{line.quantity}}" step="1" value="0" aria-label="Missing quantity for {{line.description}}"></td></tr>{% endfor %}
+</tbody></table></div>
+<p class="muted">Previously reported pending or accepted shortages count toward the quantity available to report. Rejected claims may be reported again.</p>
+{% endif %}

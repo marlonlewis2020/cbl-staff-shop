@@ -1,3 +1,64 @@
+function setupTableSearch(tableId,inputId,emptyId,onChange=()=>{}){
+  const rows=[...document.querySelectorAll('#'+tableId+' [data-search-row]')];
+  const input=document.getElementById(inputId),empty=document.getElementById(emptyId);
+  const update=()=>{
+    const query=input.value.trim().toLocaleLowerCase();
+    rows.forEach(row=>{row.hidden=!(row.textContent+' '+(row.dataset.searchExtra||'')).toLocaleLowerCase().includes(query)});
+    empty.hidden=rows.some(row=>!row.hidden);
+    onChange();
+  };
+  input.addEventListener('input',update);
+  update();
+}
+setupTableSearch('report-reviews','review-search','review-search-empty');
+
+const bulkOrderForm=document.getElementById('bulk-order-actions');
+if(bulkOrderForm){
+  const updateOrderRows=limitTableRows(document.querySelector('#report-orders tbody'),'tr[data-search-row]',3,32);
+  const boxes=[...document.querySelectorAll('#report-orders [data-select-order]')];
+  const selectAll=document.getElementById('select-all-orders');
+  const count=document.getElementById('bulk-order-count');
+  const approve=bulkOrderForm.querySelector('[value="approve"]');
+  const remove=bulkOrderForm.querySelector('[value="delete"]');
+  const selected=()=>boxes.filter(box=>box.checked);
+  const visible=()=>boxes.filter(box=>!box.closest('tr').hidden);
+  const updateSelection=()=>{
+    const orders=selected(),shown=visible(),pending=orders.filter(box=>box.dataset.pending==='true');
+    count.textContent=orders.length+' of '+shown.length+' visible active orders selected; '+pending.length+' awaiting approval.';
+    selectAll.disabled=!shown.length;
+    selectAll.checked=!!shown.length&&orders.length===shown.length;
+    selectAll.indeterminate=orders.length>0&&orders.length<shown.length;
+    approve.disabled=!pending.length;remove.disabled=!orders.length;
+  };
+  selectAll.onchange=()=>{visible().forEach(box=>{box.checked=selectAll.checked});updateSelection()};
+  boxes.forEach(box=>box.onchange=updateSelection);
+  bulkOrderForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const action=event.submitter?.value;
+    if(action!=='approve'&&action!=='delete')return;
+    const orders=selected().filter(box=>action==='delete'||box.dataset.pending==='true');
+    if(!orders.length)return;
+    const message=action==='approve'?'Approve '+orders.length+' pending order(s) with unchanged quantities and queue their final invoices?':'Delete '+orders.length+' order(s)? History is retained. Payments, payroll, collections and SharePoint entries are not reversed; processed orders require reconciliation.';
+    if(!confirm(message))return;
+    const fields=bulkOrderForm.querySelector('fieldset');
+    fields.disabled=true;selectAll.disabled=true;boxes.forEach(box=>{box.disabled=true});
+    try{
+      await api('/admin/reports/orders/bulk'+location.search,{
+        action,reason:bulkOrderForm.elements.reason.value,
+        orders:orders.map(box=>({id:box.dataset.selectOrder,version:Number(box.dataset.version)}))
+      },{button:event.submitter,label:action==='approve'?'Approving selected orders…':'Deleting selected orders…',
+        success:result=>({message:result.count+' order(s) '+(action==='approve'?'approved. Final invoice emails queued where enabled.':'deleted.')+(result.reconciliation_count?' '+result.reconciliation_count+' require admin reconciliation.':''),type:result.reconciliation_count?'warning':'success'}),persist:true});
+      location.reload();
+    }catch(error){error.message='Batch not confirmed. Refresh before retrying. '+error.message;showActionError(error)}
+    finally{fields.disabled=false;boxes.forEach(box=>{box.disabled=false});updateSelection()}
+  });
+  setupTableSearch('report-orders','order-search','order-search-empty',()=>{
+    boxes.forEach(box=>{if(box.closest('tr').hidden)box.checked=false});
+    updateSelection();
+    updateOrderRows();
+  });
+}
+
 document.querySelectorAll('[data-cod]').forEach(button=>button.onclick=async()=>{
   const reference=prompt('COD payment receipt reference:');if(!reference)return;
   try{await api('/admin/orders/'+encodeURIComponent(button.dataset.cod),{cod_payment_received:true,payment_reference:reference},{button});location.reload()}catch(error){showActionError(error)}
@@ -67,6 +128,47 @@ function bindDashboardTooltip(target,tooltip,container,detail){
 }
 const mapTooltip=document.getElementById('map-tooltip'),mapContainer=document.querySelector('.dashboard-map-wrap');
 document.querySelectorAll('[data-map-detail]').forEach(marker=>bindDashboardTooltip(marker,mapTooltip,mapContainer,marker.dataset.mapDetail.replaceAll(' · ','\n')));
+const locationMap=document.querySelector('.dashboard-map');
+const locationRows=[...document.querySelectorAll('[data-location-row]')];
+const locationMarkers=[...locationMap.querySelectorAll('[data-map-location]')];
+const defaultMapView=locationMap.getAttribute('viewBox').split(/\s+/).map(Number);
+const reducedMapMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+let selectedLocation=null,mapFrame=0,mapTarget=defaultMapView;
+function animateMapView(target){
+  cancelAnimationFrame(mapFrame);
+  mapTarget=target;
+  if(reducedMapMotion.matches){locationMap.setAttribute('viewBox',target.join(' '));mapFrame=0;return}
+  const view=locationMap.viewBox.baseVal;
+  const start=[view.x,view.y,view.width,view.height],started=performance.now();
+  const update=now=>{
+    const progress=Math.max(0,Math.min((now-started)/500,1)),eased=progress*progress*(3-2*progress);
+    locationMap.setAttribute('viewBox',start.map((value,i)=>value+(target[i]-value)*eased).join(' '));
+    if(progress<1)mapFrame=requestAnimationFrame(update);
+    else{locationMap.setAttribute('viewBox',target.join(' '));mapFrame=0}
+  };
+  mapFrame=requestAnimationFrame(update);
+}
+reducedMapMotion.addEventListener('change',()=>{
+  if(reducedMapMotion.matches&&mapFrame){cancelAnimationFrame(mapFrame);mapFrame=0;locationMap.setAttribute('viewBox',mapTarget.join(' '))}
+});
+locationRows.forEach(row=>row.addEventListener('click',()=>{
+  const selected=selectedLocation===row.dataset.locationRow?null:row.dataset.locationRow;
+  selectedLocation=selected;
+  locationRows.forEach(item=>{
+    const active=item.dataset.locationRow===selected;
+    item.classList.toggle('is-selected',active);
+    item.querySelector('button').setAttribute('aria-pressed',String(active));
+  });
+  locationMarkers.forEach(marker=>marker.classList.toggle('is-selected',marker.dataset.mapLocation===selected));
+  locationMap.classList.toggle('has-selection',selected!==null);
+  mapTooltip.hidden=true;
+  if(selected===null){animateMapView(defaultMapView);return}
+  const marker=locationMarkers.find(item=>item.dataset.mapLocation===selected);
+  const circle=marker.querySelector('circle');
+  const x=Number(circle.getAttribute('cx')),y=Number(circle.getAttribute('cy'));
+  animateMapView([x-135,y-57.5,270,115]);
+  if(window.matchMedia('(max-width: 760px)').matches)mapContainer.scrollIntoView({block:'nearest',behavior:'auto'});
+}));
 
 const chartData=JSON.parse(document.getElementById('dashboard-chart-data').textContent);
 const chart=document.getElementById('department-chart');

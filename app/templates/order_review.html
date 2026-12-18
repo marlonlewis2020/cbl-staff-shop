@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Review order</h1>
+<p><a href="/admin/reports">Back to reports</a></p>
+<div id="error" role="alert"></div>
+<section class="panel">
+  <h2>{{order.employee.name}} · {{order.sale_name}}</h2>
+  <p>{{order.id}} · {{order.location}}<br>{{order.order_status}} · Version {{order.get('order_version',0)}}</p>
+  <p>Current total: JMD {{'{:,.2f}'.format(order.total_cents/100)}} · Export: {{sync_status}}</p>
+  {% if order.get('deleted_at') %}
+  <p>This order was deleted. Its history and documents are retained.</p>
+  {% if order.get('deletion_requires_reconciliation') %}
+  <form data-reconcile-order="{{order.id}}" data-version="{{order.get('order_version',0)}}">
+    <label class="field">Completed reconciliation reference<textarea name="reason" maxlength="500" required></textarea></label>
+    <label class="check-field"><input type="checkbox" name="confirm_reconciled" required><span>I confirm that all invoice cancellations/credits, refunds, payroll, collection and exported records have been reconciled. This action records completion only; it does not perform those external actions.</span></label>
+    <button>Record reconciliation and release order allowance</button>
+  </form>
+  {% else %}<p>No reconciliation remains outstanding.</p>{% endif %}
+  {% elif not order.get('workflow_version') %}
+  <p>This is a legacy order. Existing documents and financial records are unchanged. Only unprocessed legacy orders can enter warehouse review.</p>
+  <form data-review-order="{{order.id}}" data-version="0" data-action="review_legacy">
+    <label class="field">Reason for explicit review<textarea name="reason" maxlength="500" required></textarea></label>
+    <button>Start legacy review</button>
+  </form>
+  {% elif order.approval_state=='pending' %}
+  <p>Reduce quantities or enter 0 to remove an item. Products and saved unit prices cannot be changed. No remaining items means cancellation, not a final invoice.</p>
+  <form data-review-order="{{order.id}}" data-version="{{order.order_version}}" data-action="approve">
+    <div class="scroll"><table><thead><tr><th>Product</th><th>Unit</th><th>Saved unit price</th><th>Requested</th><th>Approve quantity</th></tr></thead><tbody>
+      {% for line in order.lines %}<tr><td>{{line.description}} · {{line.sku}}</td><td>{{line.uom}}</td><td>JMD {{'{:,.2f}'.format(line.unit_price_cents/100)}}</td><td>{{line.quantity}}</td><td><input aria-label="Approved quantity for {{line.description}}" data-line-id="{{line.line_id}}" type="number" min="0" max="{{line.quantity}}" step="1" value="{{line.quantity}}" required></td></tr>{% endfor %}
+    </tbody></table></div>
+    <label class="field">Review / stock adjustment reason<textarea name="reason" maxlength="500" required></textarea></label>
+    <p>Original authorization: {{order.authorization}}</p>
+    <button type="button" class="secondary" data-preview-order>Preview revised total and schedule</button>
+    <div data-review-preview role="status" aria-live="polite"></div>
+    <button type="submit">Approve quantities and issue final invoice / cancel if empty</button>
+  </form>
+  {% else %}
+  <p>Warehouse decision: {{order.approval_state}} · {{order.get('approved_at','')}} · {{order.get('approved_by','')}}<br>{{order.get('approval_reason','')}}</p>
+  <p>The issued documents are preserved. Financial corrections require an accepted discrepancy and a credit note.</p>
+  {% endif %}
+</section>
+{% if order.get('discrepancies') %}
+<h2>Pickup discrepancies</h2>
+{% for claim in order.discrepancies %}
+<section class="panel">
+  <h3>{{claim.status.replace('_',' ')}}</h3>
+  <p>Reported {{claim.reported_at}} via {{claim.source}}</p>
+  <ul>{% for item in claim['items'] %}<li>{{item.quantity}} {{item.uom}} &times; {{item.description}} &middot; {{item.sku}}</li>{% endfor %}</ul>
+  {% if claim.get('reason') %}<p>{{claim.reason}} · {{claim.reviewed_by}} · {{claim.reviewed_at}}</p>{% endif %}
+  {% if claim.get('adjustment_cents') %}<p>Credit: JMD {{'{:,.2f}'.format(claim.adjustment_cents/100)}}. Refund / overpayment requiring review at adjustment: JMD {{'{:,.2f}'.format(claim.refund_due_cents/100)}}. This is not proof of repayment.</p>{% endif %}
+  {% if claim.status in ['pending','replacement_pending','credit_reconciliation'] %}
+  <form data-discrepancy-order="{{order.id}}" data-claim-id="{{claim.id}}" data-version="{{order.order_version}}">
+    <label class="field">Resolution<select name="action">
+      {% if claim.status=='pending' %}<option value="reject">Reject claim</option><option value="replace">Accept — replacement goods pending</option><option value="credit">Accept — credit missing items</option>
+      {% elif claim.status=='replacement_pending' %}<option value="fulfilled">Replacement goods delivered</option>
+      {% else %}<option value="reconciled">Confirm refund / payroll / export reconciliation completed</option>{% endif %}
+    </select></label>
+    {% if claim.status=='credit_reconciliation' %}<label class="field">Actual completed refund (JMD; enter 0 when none is due)<input name="refund_amount" inputmode="decimal" pattern="[0-9]{1,12}([.][0-9]{1,2})?" value="0" required></label><p>Confirm only after the actual refund and any payroll/export corrections are complete. This records the completed action; it does not transfer money.</p>{% endif %}
+    <label class="field">Reason / delivery or reconciliation reference<textarea name="reason" maxlength="500" required></textarea></label>
+    <button>Record decision and queue employee update</button>
+  </form>
+  {% endif %}
+</section>
+{% endfor %}
+{% endif %}
+<section class="panel"><h2>Document history</h2>
+{% for document in order.get('documents',[]) %}
+<p><a href="{{url_for('invoice',order_id=order.id,document_id=document.id)}}">{{document.get('number',document.id)}} · {{document.get('kind','Document')}}</a>
+<button type="button" class="secondary" data-invoice-email="{{order.id}}" data-document-id="{{document.id}}">Email this version</button>
+{% set delivery=order.get('document_deliveries',{}).get(document.id,{}) %}
+<br>Email: {{delivery.get('status','Not queued')}}{% if delivery.get('error_code') %} · {{delivery.error_code}}{% endif %}</p>
+{% if delivery.get('status')=='uncertain' %}
+<form data-review-delivery-order="{{order.id}}" data-document-id="{{document.id}}" data-version="{{order.get('order_version',0)}}">
+  <p>Delivery was interrupted and may already have succeeded. Check the email provider's logs for this specific version before recording a decision. No email will be sent by this action.</p>
+  <label class="field">Provider result<select name="sent"><option value="true">Provider confirmed acceptance</option><option value="false">Provider confirmed it was not sent</option></select></label>
+  <label class="field">Provider review reference<textarea name="reason" maxlength="500" required></textarea></label>
+  <button>Record verified delivery outcome</button>
+</form>
+{% endif %}
+{% else %}<a href="{{url_for('invoice',order_id=order.id)}}">View legacy invoice</a>{% endfor %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/order-workflow.js"></script>{% endblock %}

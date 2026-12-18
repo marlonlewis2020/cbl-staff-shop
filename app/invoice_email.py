@@ -6,6 +6,7 @@ from flask import render_template
 from .domain import now
 from .email_auth import send_message
 from .database import connect
+from .order_documents import document_order, document_context
 
 class InvoiceEmailError(RuntimeError):
     def __init__(self,code):
@@ -47,18 +48,25 @@ def error_code(error,stage='invoice'):
     return 'PDF_GENERATION_FAILED' if stage=='pdf' else 'INVOICE_EMAIL_FAILED'
 
 def send_invoice(order):
+    order=document_order(order)
     recipient=order['employee'].get('email','')
     sender=os.getenv('SMTP_FROM','')
     if not recipient:raise InvoiceEmailError('RECIPIENT_MISSING')
     if not sender:raise InvoiceEmailError('SENDER_MISSING')
     msg=EmailMessage();msg['From']=sender;msg['To']=recipient
-    number=order.get('invoice_number','CBL-'+order['id'].upper())
-    label='proforma invoice' if order.get('invoice_kind')=='proforma' else 'order invoice'
-    msg['Subject']=('DELETED · ' if order.get('deleted_at') else '')+'CBL '+label+' '+number
+    title,notice=document_context(order)
+    number=order.get('document_number') or order.get('invoice_number','CBL-'+order['id'].upper())
+    msg['Subject']=('DELETED · ' if order.get('deleted_at') else '')+'CBL '+title.lower()+' '+number
     msg['Message-ID']='<invoice-'+order['id']+'-'+str(time.time_ns())+'@propawfm.com>'
     status='DELETED' if order.get('deleted_at') else order['order_status']
     lines='\n'.join(f"{x['description']} ({x['sku']}): {x['quantity']} {x['uom']} - JMD {x['total_cents']/100:,.2f}" for x in order['lines'])
-    msg.set_content(f"Hello {order['employee']['name']},\n\nYour {label} {number} is attached.\nStatus: {status}\n{lines}\nTotal: JMD {order['total_cents']/100:,.2f}\nPayment: {order.get('payment_method','credit')}\n\nThis invoice is not proof of payment. Deleting an order does not reverse existing collections or deductions.")
+    details=''
+    if order.get('document_issued_at'):details+='\nDocument issued: '+order['document_issued_at']+'. Status and terms reflect issuance; later changes may exist.'
+    if order.get('document_note'):details+='\nDocument note: '+order['document_note']
+    if order.get('credit_for_invoice'):details+='\nAdjustment for invoice: '+str(order['credit_for_invoice'])
+    if order.get('document_kind') in {'invoice','proforma'}:
+        details+='\nOriginal employee authorization: '+order.get('authorization','')+'\nRecorded by '+order.get('employee_signature','')+' at '+order.get('authorization_timestamp','')
+    msg.set_content(f"Hello {order['employee']['name']},\n\nYour {title.lower()} {number} is attached.\n{notice}\nStatus: {status}\n{lines}\nTotal: JMD {order['total_cents']/100:,.2f}\nPayment: {order.get('payment_method','credit')}{details}\n\nDeleting an order does not reverse existing collections or deductions.")
     html=render_template('invoice_email.html',order=order)
     msg.add_alternative(html,subtype='html')
     try:
@@ -74,13 +82,20 @@ def deliver_invoice(app,order_id,automatic=False):
         db.execute('BEGIN IMMEDIATE');r=db.execute('SELECT payload FROM orders WHERE id=?',(order_id,)).fetchone()
         if not r:raise ValueError('Order not found.')
         order=json.loads(r[0]);last=order.get('invoice_email_attempt_epoch',0)
+        if order.get('workflow_version'):
+            from .order_documents import enqueue_document
+            try:enqueue_document(db,order,order.get('current_document_id'),'invoice_email')
+            except ValueError:
+                if not automatic:raise
+            return order
         if order.get('invoice_email_status')=='sending' or time.time()-last<60:
             if automatic:return order
             raise ValueError('Please wait before resending this invoice. A delivery may be in progress.')
         order.update(invoice_email_status='sending',invoice_email_attempt_epoch=time.time(),invoice_email_attempted_at=now().isoformat())
         db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(order),order_id))
     status='sent';failure=None
-    try:app.config.get('INVOICE_EMAIL_SENDER',send_invoice)(order)
+    try:
+        with app.app_context():app.config.get('INVOICE_EMAIL_SENDER',send_invoice)(order)
     except Exception as error:
         failure=error_code(error);status='failed'
         app.logger.warning('Invoice email delivery failed [%s]; order remains saved. %s',failure,INVOICE_ERROR_HINTS.get(failure,''))

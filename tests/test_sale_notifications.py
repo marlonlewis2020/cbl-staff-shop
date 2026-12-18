@@ -30,7 +30,7 @@ def notices(tmp_path,monkeypatch):
     return app,c,users,sent
 
 def save_sale(c,**changes):
-    data=dict(id='notification-sale',name='Staff Sale',enabled=True,opens_at='2020-01-01T00:00:00-05:00',closes_at='2099-01-01T00:00:00-05:00',pickup_date=now().date().isoformat(),max_spend_cents=5000000,max_distinct_products=0,max_total_quantity=0,single_payment_threshold_cents=500000,payroll_months=['2027-01','2027-02'],allowed_skus=[],product_limits={},payment_methods=['credit','cod'],payment_selection='employee_choice',enforced_payment_method='credit',minimum_tenure_months=0)
+    data=dict(id='notification-sale',name='Staff Sale',enabled=True,opens_at='2020-01-01T00:00:00-05:00',closes_at='2099-01-01T00:00:00-05:00',pickup_date=now().date().isoformat(),max_spend_cents=5000000,max_distinct_products=0,max_total_quantity=0,single_payment_threshold_cents=500000,payroll_months=['2027-01','2027-02'],allowed_skus=[],product_limits={},payment_methods=['credit','cod'],payment_selection='employee_choice',enforced_payment_method='credit',minimum_tenure_months=0,order_policy='multiple')
     data.update(changes);r=c.post('/admin/sales',json=data);assert r.status_code==200,r.data
     return data,r.json
 
@@ -38,7 +38,10 @@ def make_order(c):
     items=[dict(sku='AA583001',uom='Case',quantity=1)];data=dict(items=items,sale_id='notification-sale',payment_method='credit')
     q=c.post('/api/quote',json=data).json
     r=c.post('/api/orders',json=dict(data,request_id=str(uuid.uuid4()),authorize=True,location='Head Office',quote_token=q['quote_token'],quoted_total_cents=q['total_cents']));assert r.status_code==201,r.data
-    return r.json
+    from test_app import approve_purchase
+    approved=approve_purchase(c,r.json)
+    while process_next(c.application):pass
+    return approved
 
 def test_new_sale_notifies_all_admins_once_but_edits_do_not(notices):
     app,c,users,sent=notices;data,result=save_sale(c)
@@ -50,6 +53,27 @@ def test_new_sale_notifies_all_admins_once_but_edits_do_not(notices):
     job=public_job(app,result['notification_job_id']);assert job['status']=='completed' and job['sent']==2
     assert not process_next(app)
     with sqlite3.connect(app.config['DB']) as db:assert db.execute('SELECT COUNT(*) FROM notification_jobs').fetchone()[0]==1
+
+def test_admin_notification_table_contains_filterable_job_data(notices):
+    app,c,users,sent=notices
+    _,result=save_sale(c)
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("UPDATE notification_jobs SET created_at='2026-12-15T17:05:00+00:00' WHERE id=?",(result['notification_job_id'],))
+    page=c.get('/admin').get_data(as_text=True)
+    assert 'id="notification-sale"' in page and 'id="notification-status"' in page and 'id="notification-kind"' in page
+    assert f'data-job-id="{result["notification_job_id"]}"' in page
+    assert 'data-sale-id="notification-sale"' in page and 'data-job-kind="admins"' in page and 'data-job-status="queued"' in page
+    assert 'Dec 15 2026 12:05 PM' in page
+    job=c.get('/admin/notifications/'+result['notification_job_id']).json
+    assert job['created_at']=='2026-12-15T17:05:00+00:00' and job['queued_at_display']=='Dec 15 2026 12:05 PM'
+    assert process_next(app)
+    page=c.get('/admin').get_data(as_text=True)
+    assert 'data-job-status="completed"' in page and '>Sent</span>' in page
+
+def test_notification_queued_time_uses_jamaica_time_across_midnight():
+    from app.sale_notifications import queued_display
+    assert queued_display('2026-01-01T04:05:00+00:00')=='Dec 31 2025 11:05 PM'
+    assert queued_display('2026-01-01T05:05:00+00:00')=='Jan 01 2026 12:05 AM'
 
 def test_sale_admin_notifications_include_owners_and_exclude_blocked_admins(notices):
     app,c,users,sent=notices
@@ -203,8 +227,25 @@ def test_pickup_no_can_be_followed_by_later_in_app_yes(notices,monkeypatch):
     assert acknowledged_client(app).post('/pickup-response/'+tokens[0],data={'answer':'no'}).status_code==302
     saved=c.get('/api/orders').json[0];assert saved['pickup_response_answer']=='no'
     assert not saved.get('pickup_reported_at')
-    assert c.post('/api/orders/'+orders[0]['id']+'/pickup',json={}).status_code==200
+    assert c.post('/api/orders/'+orders[0]['id']+'/pickup',json={'version':saved['order_version'],'answer':'yes'}).status_code==200
     assert c.get('/api/orders').json[0]['pickup_response_answer']=='yes'
+
+def test_pickup_email_missing_quantities_are_validated_and_single_use(notices,monkeypatch):
+    app,c,users,orders,messages,tokens,jid=pickup_setup(notices,monkeypatch)
+    order=orders[0];line_id=order['approved_lines'][0]['line_id']
+    anonymous=acknowledged_client(app)
+    url='/pickup-response/'+tokens[0]
+    assert b'Some items missing' in anonymous.get(url).data
+    assert anonymous.post(url,data={'answer':'missing','missing_'+line_id:'2'}).status_code==400
+    with sqlite3.connect(app.config['DB']) as db:
+        assert db.execute('SELECT used_at FROM pickup_response_tokens WHERE order_id=?',(order['id'],)).fetchone()[0] is None
+    assert anonymous.post(url,data={'answer':'missing','missing_'+line_id:'1'}).status_code==302
+    saved=c.get('/api/orders').json[0]
+    assert saved['discrepancies'][0]['source']=='email'
+    assert saved['discrepancies'][0]['items'][0]['quantity']==1
+    assert saved['total_cents']==order['total_cents']
+    assert anonymous.post(url,data={'answer':'yes'}).status_code==302
+    assert len(c.get('/api/orders').json[0]['discrepancies'])==1
 
 def test_new_pickup_request_revokes_old_unused_links(notices,monkeypatch):
     app,c,users,orders,messages,tokens,jid=pickup_setup(notices,monkeypatch)

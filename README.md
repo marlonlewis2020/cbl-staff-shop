@@ -7,7 +7,7 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 - 202 products from the supplied workbook's **New Price List**. The order form's lookup formulas use this tab, not the older Price LIst tab.
 - Pack and Bottle prices follow the form's case and bottle lookup columns. Bottle ordering is available only where the source supplies a numeric bottle price (49 products). Prices use integer cents and include the source's tax/deposit treatment; no extra GCT is added.
 - 72 products now use images extracted from the supplied PCJ Product Portfolio 2026, bundled locally with PDF page references. Eight additional products retain online-sourced photos. Remaining products have labeled placeholders. Some portfolio images show a clearly labeled flavour/size range where individual bottles overlap in the original. Remote photos fall back gracefully if unavailable. Admins can replace every image URL and edit prices/descriptions/categories/units or add/remove products. See docs/image_sources.json. Obtain approved brand assets before public release.
-- Admins can enter a new or existing family, category, product group, flavour and size/pack on the product form. Use **Add another flavour** to save multiple variants at once, including when editing an existing product. Each needs its own material code and Pack and/or Bottle prices; variants with the same category, family and group name appear together in the shop. Existing catalogue names still provide inferred family and flavour values until edited. Existing Case prices are shown as Pack; if both prices exist, Pack takes precedence. Historical order snapshots remain unchanged.
+- Admins can enter a new or existing family, category, product group, flavour and size/pack on the product form. Use **Add another flavour** to save multiple variants at once, including when editing an existing product. Each active product needs its own material code and Pack and/or Bottle prices. After deleting a product, admins can reuse its material code for a new product without inheriting the deleted product's details. Variants with the same category, family and group name appear together in the shop. Existing catalogue names still provide inferred family and flavour values until edited. Existing Case prices are shown as Pack; if both prices exist, Pack takes precedence. Historical order snapshots remain unchanged.
 - The Administration page switches between **Sales** and **Products**. Under Products, download the Excel catalogue, edit it and upload the `.xlsx` file for bulk changes. The workbook includes inactive products and columns for material code, description, category, family, product group, flavour, size/pack, units per pack, Pack/Bottle prices in JMD, image details and **Inactive** (Yes or No). Material codes identify products: a new code creates a product, while an existing code updates it. Supply a description, category, at least one positive price and an inactive status for new rows; keep material codes as text. Set Inactive to Yes to hide a product or No to reactivate it. Deleting a row or leaving it unchanged does not update or deactivate that product. Keep the hidden original column for existing rows; it is required to detect unchanged rows and reject edits that conflict with newer catalogue changes. Copying a row to create a new material code is supported. Download a fresh workbook after a conflict. The whole upload is validated before any changes are saved; errors identify the row. Formulas are not accepted. Files are limited to 5 MB and 5,000 product rows.
 - Email verification-code sign-in backed by live BambooHR API-key eligibility checks.
 - When a session ends, protected pages return the user to the home page with a sign-in notice; API requests retain an unauthorized response.
@@ -20,6 +20,49 @@ Python 3.11+ / Flask application for employee product credit purchases. This is 
 - Separate employee pickup report and admin collection confirmation linked to a signed pickup sheet reference. Pickup never marks payroll paid.
 - Unified admin Reports page with dashboard, sales history, shared filters and Excel downloads for orders, payment terms, and pickup, sorted by distribution centre and employee. A separate export includes a printable Pickup Sign-off sheet with blank employee signature/date/witness columns.
 - Transactional SQLite, PostgreSQL, MySQL or MariaDB order store, audit records and delegated Microsoft Graph Excel append connector.
+
+## Change requests and sprint backlog
+
+Admins and owners can open **Change requests** in the navigation and submit proposals.
+New proposals are **pending approval**, not accepted backlog items, including proposals
+submitted by owners. Only an owner can approve or reject a proposal. Approval requires
+owner-confirmed details, measurable success criteria, a reference/support contact and a
+priority (P1 highest through P5 lowest). Rejection requires a reason.
+
+Owners create non-overlapping 14-calendar-day sprints (start and end dates inclusive),
+assign accepted requests to past, current or future sprints, and specify a developer,
+team or agent. Accepted requests can remain unscheduled, but must have a sprint before
+work starts. Owners record delivery status: not started, in progress, blocked, completed
+or cancelled. First start and completion dates are automatic; blocked, completed and
+cancelled states require notes, with completion notes describing success-criteria
+verification. Completion requires previously started work. Completed and cancelled
+requests retain their final plan and history; submit a follow-up proposal for new work.
+There is no separate developer/agent login role: owners record their delivery updates.
+
+All admins and owners can search and filter by approval view, sprint, past/current/future
+period, delivery status, priority, creator, assignee, contact and creation-date range.
+Sorting includes priority, title, creation/update/start/completion dates and sprint start.
+The sprint calendar also includes empty sprints. **Export filtered JSON** downloads a
+review snapshot with full request history and associated sprint plans for developers
+and agents; it does not update or replace the live backlog.
+
+The live file is `instance/change_requests.json` by default (beside the SQLite database
+when a custom SQLite path is used). Set `CHANGE_REQUESTS_PATH` in the deployment
+environment, or the Flask configuration, to choose another path. It is created on startup
+with schema version 1, a `requests` array and a `sprints` array. Each request preserves
+its creator, approval decision/actor, priority, sprint, assignee, details, criteria,
+contact, status, timestamps, version and actor-stamped change history. Writes use a
+stable `.json.lock` sidecar, optimistic request versions and atomic file replacement.
+Malformed or incompatible files fail explicitly rather than being reset.
+
+Keep this file on durable local storage shared by all app processes on the same host;
+the host filesystem must support advisory file locks and atomic replacement. Do not
+use separate copies across hosts. Back up the JSON independently: database backup/restore
+and database migration do **not** include it. During a maintenance window, stop all app
+processes before restoring a compatible JSON backup. Protect the file and exported
+snapshots, which contain employee contact information, and exclude them from source
+control if using a custom location outside `instance`. Do not hand-edit the live file
+while the app is running.
 
 ## Start locally
 
@@ -171,9 +214,27 @@ At checkout, credit orders use the employee's authenticated name in the personal
 The uploaded filename says December 2026, while the form heading says December 2025. The conditions refer to December 2026 and January–April 2027. Order deadline and pickup dates are blank in the source and are not invented here. Confirm dates, pricing and the source heading before enabling the sale. Existing sample quantities in the workbook are not imported as real purchases.
 
 One quantity unit means one ordered pack or bottle. Distinct-product limits count SKU, so different units of the same SKU count as one product. Per-product quantity caps combine ordered packs and bottles as units; they do not convert packs into bottle equivalents. Set sale rules accordingly. Order limit is cumulative per employee per sale.
-Multiple orders are permitted while their combined totals remain within the sale's limits. Unprocessed deleted orders release their allowance; deleted orders requiring reconciliation continue to count.
+Each sale has a One order / Multiple orders policy. New sales default to One; existing sales without a saved policy retain Multiple. Pending and approved orders consume the single-order allowance. Full cancellation releases it only after any required reconciliation. Partial reductions do not release it. Switching an existing sale to One requires an impact confirmation and preserves existing orders. Limits remain cumulative in both modes.
 
 Admins can disable individual collection locations in each sale's settings. Existing sales allow every location by default, and existing orders retain their chosen location. Employees can select only locations enabled for that sale; availability is checked again on submission. If all locations are disabled, new orders cannot be submitted until an admin re-enables one.
+
+When the shop page opens with exactly one enabled sale within its opening and closing times, that sale is selected automatically and its products and payment options load. With multiple active sales, employees choose a sale; with none, ordering remains unavailable.
+
+## Warehouse approval, documents and pickup discrepancies
+
+New self-service orders save the original item prices, quantities, payment authorization and schedule. Submission issues a **proforma**, not a final invoice. In Reports, choose **Review order**, reduce quantities (0 removes an item), preview the revised total and schedule, supply a reason, then approve. Products cannot be added or substituted and unit prices cannot be changed. All items removed cancels the order. The final invoice is issued only on approval. No employee reconfirmation is needed for stock reductions within the displayed agreement: totals decrease and no scheduled deduction increases or moves earlier. Existing installment dates are retained, even if a reduction crosses the sale's one-payment threshold. Review the revised consent wording with Finance/HR before live use.
+
+For bulk actions, apply the Reports filters, then select individual orders or the Orders table's select-all checkbox (all active orders matching those filters). Enter a batch reason and choose **Approve selected pending orders** or **Delete selected orders**. Bulk approval keeps quantities unchanged and issues final invoices; approved, cancelled and legacy orders are not included in approval. Deletion retains history and existing reconciliation safeguards. Each batch is atomic: a changed order or failed safeguard prevents the entire batch from being saved. Refresh and reselect after a conflict.
+
+Documents are immutable snapshots with separate numbers and delivery states. Review order and the document toolbar expose earlier versions. Proformas, final invoices, credit notes and status-only order updates use the existing durable notification queue; SMTP acceptance is not proof of inbox delivery. Status updates are not new invoices or charges. Approval is committed independently of sending. Failed deliveries remain visible and can be requeued after the cooldown. A job left processing/sending after interruption is not automatically replayed: inspect provider logs before recovery to avoid duplicate emails. A restore skips queued deliveries and flags interrupted sending as uncertain; an admin must record the provider-verified outcome in Review order before a controlled resend. Demo mode creates documents but does not send emails. Keep the notification worker enabled for live delivery.
+
+Employees use **My orders > Confirm pickup / report missing items**, or an emailed pickup confirmation, to report all received, not collected, or individual missing quantities. Quantities refer to approved order lines, not the current catalogue. Pending/accepted claims cannot exceed the approved quantity. Reports flags unresolved claims; **Review order** lets admins reject with a reason, accept replacement goods and later record delivery, or accept a financial adjustment. Reporting a shortage alone does not change the invoice or balance. Each decision queues an employee document update.
+
+A financial adjustment issues a separate credit note and retains the original final invoice. Recorded COD receipts and payroll deductions are never silently reversed. Where payment, payroll or exported records need correction, the claim remains in reconciliation; enter the actual completed refund amount and a reconciliation reference only after doing the external work. This records a completed action, not a money transfer or payroll API operation. Previously exported adjustments remain outside the append-only Graph queue and must be reconciled in Excel separately. Signed collection cannot be confirmed while a claim remains unresolved.
+
+Existing orders are **legacy**: no automatic approval, document replacement or email replay occurs. Unprocessed legacy orders can enter review only through an explicit admin action with a reason; the original legacy payload is retained. Processed legacy orders require external reconciliation before amendment. Deleting an approved/processed order retains its history and requires explicit cancellation reconciliation before its allowance is released. Resolve outstanding discrepancies before deletion.
+
+No SQL schema migration is required: order/sale workflow fields, versioned snapshots and financial adjustments use existing JSON payloads; delivery jobs and audit events use existing tables on SQLite, PostgreSQL and MySQL/MariaDB. Backups preserve these fields. A database restore cancels pending email jobs; reconcile document delivery state and external effects before resending.
 
 ## Configure Microsoft 365 / SharePoint Excel
 
@@ -189,9 +250,9 @@ Graph line exports repeat order subtotal/grand total on every line. Deduplicate 
 
 ## Pickup and reporting
 
-Employees use My orders → I picked up this order. This records a timestamp and sets employee-reported status. An admin uses /admin/reports → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same page allows P&C officer, customer service representative and sales order number to be recorded.
+Employees use My orders to confirm pickup or report missing quantities. This records an employee report, not final signed collection. An admin uses /admin/reports → Confirm signed collection and enters the reference for the employee's physical signature on the pickup sheet. This marks collection complete, not payroll deducted. The same page allows P&C officer, customer service representative and sales order number to be recorded.
 
-The dashboard counts distinct employees overall and per pickup location, and shows popular items per sale by location or department (including ties). Its Jamaica map shows parish outlines; pickup markers are approximate, spread apart where necessary, and are not addresses. Hover, focus or tap a map marker or monthly chart point for the corresponding table values. Balances and the monthly department chart use active orders only; deleted orders requiring reconciliation are excluded, not assumed settled. Other order totals follow the selected order-status filter.
+The dashboard counts distinct employees overall and per pickup location, and shows popular items per sale by location or department (including ties), using all orders matching the selected report filters. Its Jamaica map shows parish outlines; pickup markers are approximate, spread apart where necessary, and are not addresses. Hover, focus or tap a map marker or monthly chart point for the corresponding table values. Balances and the monthly department chart include pending, cancelled and deleted orders when those orders match the filters; these calculated balances are not necessarily amounts owed. Recorded credits and completed refunds affect balances from their recorded dates. The monthly chart uses the current status filter for every month, not each order's historical status.
 
 The local parish map is derived from the [geoBoundaries Jamaica ADM1 dataset](https://www.geoboundaries.org/api/current/gbOpen/JAM/ADM1/), based on OpenStreetMap contributors and Wambacher (2011). The source geometry was simplified, projected and converted to SVG; this adapted map is shared under [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/). OpenStreetMap data is also subject to its [copyright and license terms](https://www.openstreetmap.org/copyright). The [specific source geometry](https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/JAM/ADM1/geoBoundaries-JAM-ADM1_simplified.geojson) is hosted by geoBoundaries.
 
@@ -203,9 +264,11 @@ New live orders attempt to snapshot BambooHR's current `department` field. Give 
 
 Filter by sale/location before Download Excel + pickup sign-off. The workbook contains all matching orders and their line details. Print Pickup Sign-off in landscape A3, with repeated headers. Signature cells remain blank for actual employee signatures. Excel exports are admin-only, and cell text is escaped against spreadsheet formula injection.
 
-The admin Reports page combines the dashboard and sales history, including closed or disabled sales with no orders, and shows each employee's ordered items and quantities alongside order actions. Its shared sale, location and order-status filters apply to the dashboard, order list and downloads; the default is all orders, including deleted orders. Pickup items remain active-only regardless of status. The order and payment exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule. Existing /admin/dashboard links redirect to Reports and retain their filters.
+The admin Reports page combines the dashboard and sales history, including closed or disabled sales with no orders when no order-specific filters are applied, and shows each employee's ordered items and quantities alongside order actions. Its shared sale, location, deletion-status and approval-status filters apply to the dashboard, warehouse review queue, order list and downloads; the default is all orders, including deleted orders. With a location, deletion-status or approval-status filter, sales history lists only sales with matching orders. Approved includes unchanged legacy orders without an approval state; cancelled orders appear only under All approval statuses. The warehouse queue and orders table also have independent searches by name, order reference or other displayed details; these searches do not filter downloads. The Orders table scrolls with at most three rows visible; select-all includes every active order matching the search, even outside the scroll area. Bulk selection applies only to active orders, and changing the search clears selections that no longer match. The SharePoint reporting table on the admin page scrolls with at most eight rows visible. Pickup items remain active-only regardless of status. The order and payment exports are sorted by location and employee. The orders workbook lists individual products and quantities on the Order Items sheet and retains deleted orders and items but excludes them from its operational payroll and pickup sheets. The separate payment workbook includes terms for credit and COD orders, including deleted orders marked with deletion and reconciliation status, but excludes deleted orders from its payment schedule. Scheduled installments are not proof of payroll deduction; COD has no payroll schedule. Existing /admin/dashboard links redirect to Reports and retain their filters.
 
-The separate Pickup items report and Excel download show non-deleted orders, including already collected orders. They combine quantities for matching material code, item description and order unit across each employee's orders at a location, sorted by location and employee. Filter by sale and location to prepare a particular pickup; different variants and units remain separate.
+The administration page shows the latest 20 notification jobs initially, with sale, status and notification-type filters applied to those loaded jobs. Queued times are shown in Jamaica time. Admin notifications and pickup requests appear under All notification types. Newly queued jobs and their status updates appear without a page reload. The SharePoint order table can be filtered by sale and sync status or searched by order reference or employee; its sync action retains the existing approval and reconciliation checks.
+
+The separate Pickup items report and Excel download show approved active orders and unchanged legacy orders, including already collected orders. Payroll schedules and pickup sign-off sheets use the same approval gate. They combine quantities for matching material code, item description and order unit across each employee's orders at a location, sorted by location and employee. Filter by sale and location to prepare a particular pickup; different variants and units remain separate.
 
 ## Database backup and restore
 
@@ -266,6 +329,11 @@ of revised terms. An approved request becomes an order **awaiting admin
 validation** and sends a proforma invoice. Repeated approval does not create
 another order or automatically resend its invoice. Admin validation is required
 before recording payments, pickup or SharePoint synchronization for these orders.
+These purchases retain their separate employee-approval/admin-validation flow;
+they are excluded from operational payroll and pickup sheets until validated.
+Validation does not automatically convert their proforma into a versioned final
+invoice. After validation, an unprocessed order may enter the warehouse workflow
+through the explicit legacy-review action described above.
 
 Existing SQLite, PostgreSQL and MySQL/MariaDB installations create the additive
 `order_requests` table on startup. Back up before upgrading. Database backups now

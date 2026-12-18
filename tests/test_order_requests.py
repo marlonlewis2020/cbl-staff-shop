@@ -87,11 +87,25 @@ def test_employee_approval_promotes_once_then_admin_validates(requests_system):
         assert 'PROFORMA INVOICE' in ''.join(page.get_text() for page in document)
     assert decide(employee, prepared).status_code == 302 and len(invoices) == 1
     assert employee.post('/api/orders/' + prepared['id'] + '/pickup', json={}).status_code == 409
+    assert employee.get('/orders/' + prepared['id'] + '/pickup').status_code == 409
     assert admin.post('/admin/orders/' + prepared['id'], json={'confirm_pickup': True, 'collection_signature_reference': 'sheet 1'}).status_code == 409
+    assert admin.post('/admin/orders/' + prepared['id'] + '/payroll-payments', json={'action': 'record'}).status_code == 409
+    assert admin.post('/admin/orders/' + prepared['id'] + '/review', json={
+        'action': 'review_legacy', 'version': 0, 'reason': 'Warehouse review',
+    }).status_code == 409
     from app.reporting import pickup_groups
+    from app.order_workflow import operational
+    from io import BytesIO
+    from openpyxl import load_workbook
+    assert not operational(order)
     assert pickup_groups([order]) == []
+    workbook = load_workbook(BytesIO(admin.get('/admin/reports/orders.xlsx').data))
+    assert workbook['Payroll Schedule'].max_row == 1
+    assert workbook['Pickup Sign-off'].max_row == 1
     assert b'Validate employee-approved order' in admin.get('/admin/reports').data
     assert admin.post('/admin/orders/' + prepared['id'] + '/validate').status_code == 302
+    validated = employee.get('/api/orders').json[0]
+    assert operational(validated) and len(pickup_groups([validated])) == 1
     assert employee.post('/api/orders/' + prepared['id'] + '/pickup', json={}).status_code == 200
     with sqlite3.connect(app.config['DB']) as db:
         assert db.execute('SELECT sync_status FROM orders WHERE id=?', (prepared['id'],)).fetchone()[0] == 'pending'

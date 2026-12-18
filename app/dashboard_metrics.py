@@ -20,17 +20,22 @@ def department(order):
 
 
 def recorded_payments(order, through):
+    refunded = sum(payment['amount_cents'] for payment in order.get('financial_refunds', [])
+                   if date.fromisoformat(payment['at'][:10]) <= through)
     if order.get('payment_method') == 'cod':
         received = order.get('payment_received_at')
-        return order['total_cents'] if received and date.fromisoformat(received[:10]) <= through else 0
+        return (order.get('cod_received_cents', order['total_cents'])
+                if received and date.fromisoformat(received[:10]) <= through else 0) - refunded
     return sum(payment['amount_cents'] for payment in order.get('payroll_payments', [])
-               if not payment.get('voided_at') and date.fromisoformat(payment['date']) <= through)
+               if not payment.get('voided_at') and date.fromisoformat(payment['date']) <= through) - refunded
 
 
 def recorded_balance(order, through):
-    if date.fromisoformat(order['order_date'][:10]) > through:
+    if date.fromisoformat(order.get('approved_at', order['order_date'])[:10]) > through:
         return 0
-    return order['total_cents'] - recorded_payments(order, through)
+    total = order['total_cents'] + sum(adjustment['amount_cents'] for adjustment in order.get('financial_adjustments', [])
+                                      if date.fromisoformat(adjustment['at'][:10]) > through)
+    return total - recorded_payments(order, through)
 
 
 def month_end(year, month):
@@ -61,26 +66,27 @@ def popular_items(orders, group_by):
     return result
 
 
-def dashboard_metrics(orders, today):
-    active = [order for order in orders if not order.get('deleted_at')]
+def dashboard_metrics(orders, today, selected_location=''):
     locations = []
     for location in LOCATIONS:
-        matching = [order for order in active if order['location'] == location]
+        if selected_location and location != selected_location:
+            continue
+        matching = [order for order in orders if order['location'] == location]
         x, y = LOCATION_MARKERS[location]
         locations.append({
             'name': location, 'x': x, 'y': y,
             'balance_cents': sum(recorded_balance(order, today) for order in matching),
             'participants': len({order['employee']['sub'] for order in matching}),
         })
-    departments = sorted({department(order) for order in active}, key=str.casefold)
+    departments = sorted({department(order) for order in orders}, key=str.casefold)
     monthly = []
-    if active:
-        first = min(date.fromisoformat(order['order_date'][:10]) for order in active)
+    if orders:
+        first = min(date.fromisoformat(order['order_date'][:10]) for order in orders)
         year, month = first.year, first.month
         while (year, month) <= (today.year, today.month):
             through = min(today, month_end(year, month))
             balances = defaultdict(int)
-            for order in active:
+            for order in orders:
                 balances[department(order)] += recorded_balance(order, through)
             monthly.append({
                 'month': f'{year:04d}-{month:02d}',
@@ -88,10 +94,9 @@ def dashboard_metrics(orders, today):
             })
             year, month = (year + 1, 1) if month == 12 else (year, month + 1)
     return {
-        'participants': len({order['employee']['sub'] for order in active}),
-        'balance_cents': sum(recorded_balance(order, today) for order in active),
+        'participants': len({order['employee']['sub'] for order in orders}),
+        'balance_cents': sum(recorded_balance(order, today) for order in orders),
         'locations': locations, 'departments': departments, 'monthly': monthly,
-        'popular_location': popular_items(active, 'location'),
-        'popular_department': popular_items(active, 'department'),
-        'excluded_deleted': len(orders) - len(active),
+        'popular_location': popular_items(orders, 'location'),
+        'popular_department': popular_items(orders, 'department'),
     }

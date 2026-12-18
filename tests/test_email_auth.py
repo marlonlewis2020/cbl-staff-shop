@@ -315,8 +315,11 @@ def invoice_order_setup(a,c,u,monkeypatch):
     import json,sqlite3
     monkeypatch.setenv('LIVE_ORDERS_ENABLED','true')
     with sqlite3.connect(a.config['DB']) as db:db.execute("INSERT INTO settings VALUES('admins',?)",(json.dumps([u['sub']]),))
-    data=dict(id='invoice-sale',name='Invoice sale',enabled=True,opens_at='2020-01-01T00:00:00-05:00',closes_at='2099-01-01T00:00:00-05:00',pickup_date='',max_spend_cents=5000000,max_distinct_products=0,max_total_quantity=0,single_payment_threshold_cents=0,payroll_months=['2027-01','2027-02'],allowed_skus=[],product_limits={},payment_methods=['credit'],payment_selection='enforced',enforced_payment_method='credit')
+    data=dict(id='invoice-sale',name='Invoice sale',enabled=True,opens_at='2020-01-01T00:00:00-05:00',closes_at='2099-01-01T00:00:00-05:00',pickup_date='',max_spend_cents=5000000,max_distinct_products=0,max_total_quantity=0,single_payment_threshold_cents=0,payroll_months=['2027-01','2027-02'],allowed_skus=[],product_limits={},payment_methods=['credit'],payment_selection='enforced',enforced_payment_method='credit',order_policy='multiple')
     assert c.post('/admin/sales',json=data).status_code==200
+    a.config['SALE_EMAIL_SENDER']=lambda *args:None
+    from app.sale_notifications import process_next
+    assert process_next(a)
     items=[dict(sku='AA583001',uom='Case',quantity=1)]
     q=c.post('/api/quote',json={'sale_id':'invoice-sale','items':items}).json
     return dict(request_id='42345678-1234-1234-1234-123456789012',sale_id='invoice-sale',items=items,location='Head Office',authorize=True,quoted_total_cents=q['total_cents'],quote_token=q['quote_token'])
@@ -328,17 +331,24 @@ def test_auto_invoice_email_once_after_commit(login_system,monkeypatch):
         with sqlite3.connect(a.config['DB']) as db:assert db.execute('SELECT 1 FROM orders WHERE id=?',(order['id'],)).fetchone()
         invoices.append(order)
     a.config['INVOICE_EMAIL_SENDER']=deliver
-    r=c.post('/api/orders',json=body);assert r.status_code==201 and r.json['invoice_email_status']=='sent'
+    r=c.post('/api/orders',json=body);assert r.status_code==201 and r.json['invoice_email_status']=='queued'
+    from app.sale_notifications import process_next
+    assert process_next(a)
+    assert c.get('/api/orders').json[0]['invoice_email_status']=='sent'
+    assert invoices[0]['document_kind']=='proforma'
     assert invoices[0]['employee']['email']=='marlonl@cbljm.co'
     assert c.post('/api/orders',json=body).status_code==200 and len(invoices)==1
-    assert c.post('/api/orders/'+body['request_id']+'/invoice-email',json={}).status_code==429
+    assert c.post('/api/orders/'+body['request_id']+'/invoice-email',json={}).status_code==409
 
 def test_invoice_delivery_failure_preserves_order(login_system,monkeypatch):
     a,c,sent,u=login_system;request_code(c);c.post('/auth/email/verify',data={'code':sent[0][1]})
     body=invoice_order_setup(a,c,u,monkeypatch)
     def fail(order):raise RuntimeError('SMTP refused')
     a.config['INVOICE_EMAIL_SENDER']=fail
-    r=c.post('/api/orders',json=body);assert r.status_code==201 and r.json['invoice_email_status']=='failed'
+    r=c.post('/api/orders',json=body);assert r.status_code==201 and r.json['invoice_email_status']=='queued'
+    from app.sale_notifications import process_next
+    assert process_next(a)
+    assert c.get('/api/orders').json[0]['invoice_email_status']=='failed'
     assert len(c.get('/api/orders').json)==1
 
 def test_order_department_snapshot_and_unavailable_lookup(login_system,monkeypatch):
@@ -395,14 +405,12 @@ def test_invoice_error_reason_persisted_and_returned_safely(login_system,monkeyp
     def fail(order):raise InvoiceEmailError('SMTP_AUTH_FAILED')
     a.config['INVOICE_EMAIL_SENDER']=fail
     r=c.post('/api/orders',json=body);assert r.status_code==201
-    assert r.json['invoice_email_error_code']=='SMTP_AUTH_FAILED'
-    import json
-    with sqlite3.connect(a.config['DB']) as db:
-        saved=json.loads(db.execute('SELECT payload FROM orders WHERE id=?',(body['request_id'],)).fetchone()[0]);saved['invoice_email_attempt_epoch']=0
-        db.execute('UPDATE orders SET payload=? WHERE id=?',(json.dumps(saved),body['request_id']))
-    r=c.post('/api/orders/'+body['request_id']+'/invoice-email',json={})
-    assert r.status_code==502 and r.json['error_code']=='SMTP_AUTH_FAILED'
-    assert 'password' in r.json['error'] and len(c.get('/api/orders').json)==1
+    from app.sale_notifications import process_next
+    assert process_next(a)
+    orders=c.get('/api/orders').json
+    assert len(orders)==1 and orders[0]['invoice_email_error_code']=='SMTP_AUTH_FAILED'
+    assert 'SMTP_AUTH_FAILED' in str(orders[0])
+    assert c.post('/api/orders/'+body['request_id']+'/invoice-email',json={}).status_code==409
 
 def test_successful_email_login_provides_redirect_toast(login_system):
     app,c,sent,user=login_system;request_code(c)

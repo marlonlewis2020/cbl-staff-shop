@@ -48,14 +48,17 @@ def enqueue(db,sale,kind,actor):
     db.execute('INSERT INTO audit VALUES(?,?,?,?)',(stamp,actor,'queue_sale_email',json.dumps({'job_id':job_id,'sale_id':sale['id'],'audience':kind})))
     return job_id
 
+def queued_display(value):
+    return datetime.fromisoformat(value).astimezone(ZoneInfo('America/Jamaica')).strftime('%b %d %Y %I:%M %p')
+
 def jobs(app,limit=20):
     with connect(app.config['DB']) as db:rows=db.execute('SELECT id,sale_id,kind,created_at,status,payload,result FROM notification_jobs ORDER BY rowid DESC LIMIT ?',(limit,)).fetchall()
-    return [dict(id=r[0],sale_id=r[1],kind=r[2],created_at=r[3],status=r[4],sale_name=json.loads(r[5])['sale']['name'],**json.loads(r[6])) for r in rows]
+    return [dict(id=r[0],sale_id=r[1],kind=r[2],created_at=r[3],queued_at_display=queued_display(r[3]),status=r[4],sale_name=json.loads(r[5])['sale']['name'],**json.loads(r[6])) for r in rows]
 
 def public_job(app,job_id):
-    with connect(app.config['DB']) as db:r=db.execute('SELECT sale_id,kind,status,result,payload FROM notification_jobs WHERE id=?',(job_id,)).fetchone()
+    with connect(app.config['DB']) as db:r=db.execute('SELECT sale_id,kind,status,result,payload,created_at FROM notification_jobs WHERE id=?',(job_id,)).fetchone()
     if not r:return None
-    return dict(id=job_id,sale_id=r[0],kind=r[1],status=r[2],sale_name=json.loads(r[4])['sale']['name'],**json.loads(r[3]))
+    return dict(id=job_id,sale_id=r[0],kind=r[1],status=r[2],sale_name=json.loads(r[4])['sale']['name'],created_at=r[5],queued_at_display=queued_display(r[5]),**json.loads(r[3]))
 
 def send_sale_email(app,user,sale,kind,shop_url):
     sender=os.getenv('SMTP_FROM','')
@@ -73,6 +76,10 @@ def process_next(app):
         db.execute('BEGIN IMMEDIATE');row=db.execute("SELECT id,kind,payload FROM notification_jobs WHERE status='queued' ORDER BY rowid LIMIT 1").fetchone()
         if not row:return False
         job_id,kind,raw=row;db.execute("UPDATE notification_jobs SET status='processing',updated_at=? WHERE id=?",(now().isoformat(),job_id))
+    if kind=='order_document':
+        from .order_documents import process_document_job
+        process_document_job(app,job_id,json.loads(raw))
+        return True
     payload=json.loads(raw);sale=payload['sale'];bamboo=app.extensions['bamboohr'];result=dict(sent=0,failed=0,excluded=0,total=None);recipients=[]
     def save(status):
         with connect(app.config['DB']) as db:db.execute('UPDATE notification_jobs SET status=?,updated_at=?,result=? WHERE id=?',(status,now().isoformat(),json.dumps(result),job_id))

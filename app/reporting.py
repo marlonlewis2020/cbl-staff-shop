@@ -2,7 +2,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.worksheet.pagebreak import Break
-from .domain import requires_validation
+from .order_workflow import operational
 
 def safe(value):
     if isinstance(value,str) and value.startswith(('=','+','-','@')):return "'"+value
@@ -14,7 +14,7 @@ def sorted_orders(orders):
 def pickup_groups(orders):
     groups={}
     for o in sorted_orders(orders):
-        if requires_validation(o):continue
+        if not operational(o):continue
         employee=o['employee'];key=(o['location'],employee['sub'])
         if key not in groups:groups[key]=dict(location=o['location'],employee=employee,items={})
         items=groups[key]['items']
@@ -70,9 +70,9 @@ def export_orders(orders,grouped=False):
     for o in orders:
         u=o['employee'];sheets['Orders'].append([safe(x) for x in [o['id'],o['sale_name'],u['name'],u['employee_id'],o['location'],o['order_date'],o['pickup_date'],o['subtotal_cents']/100,o['total_cents']/100,o['order_status'],o['payroll_status'],o.get('pickup_reported_at',''),o.get('pickup_confirmed_at',''),o['pc_officer'],o['customer_service_representative'],o['sales_order_number'],o['authorization'],o['authorization_timestamp'],o['employee_signature'],o.get('collection_signature_reference',''),o.get('payment_method','credit'),o.get('payment_terms',{}).get('credit_months',len(o['payments'])),o.get('payment_status',o['payroll_status']),o.get('eligibility_snapshot',{}).get('minimum_tenure_months',0),o.get('eligibility_snapshot',{}).get('hire_date',''),o.get('deleted_at',''),o.get('deleted_by',''),o.get('deletion_reason',''),'Yes' if o.get('deletion_requires_reconciliation') else 'No',o.get('pickup_response_answer',''),o.get('pickup_response_at',''),o.get('pickup_response_source',''),'Yes' if o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at') else 'No']])
         for l in o['lines']:sheets['Order Items'].append([safe(x) for x in [o['id'],o['sale_name'],u['employee_id'],l['sku'],l['description'],l['quantity'],l['uom'],l['unit_price_cents']/100,l['total_cents']/100]+([o['location'],u['name']] if grouped else [])])
-        for pay in ([] if o.get('deleted_at') or requires_validation(o) else o['payments']):sheets['Payroll Schedule'].append([safe(x) for x in [o['id'],u['employee_id'],u['name'],pay['month'],pay['amount_cents']/100,o['payroll_status']]+([o['location']] if grouped else [])])
+        for pay in (o['payments'] if operational(o) else []):sheets['Payroll Schedule'].append([safe(x) for x in [o['id'],u['employee_id'],u['name'],pay['month'],pay['amount_cents']/100,o['payroll_status']]+([o['location']] if grouped else [])])
         items='; '.join(f"{l['quantity']} {l['uom']} {l['description']} ({l['sku']})" for l in o['lines'])
-        if not o.get('deleted_at') and not requires_validation(o):sheets['Pickup Sign-off'].append([safe(x) for x in [o['sale_name'],o['id'],u['name'],u['employee_id'],o['location'],items,o['total_cents']/100,'','','',o['sales_order_number'],o.get('payment_method','credit'),'COD in full at collection' if o.get('payment_method')=='cod' else str(len(o['payments']))+' salary installment(s)',o.get('payment_reference','')]])
+        if operational(o):sheets['Pickup Sign-off'].append([safe(x) for x in [o['sale_name'],o['id'],u['name'],u['employee_id'],o['location'],items,o['total_cents']/100,'','','',o['sales_order_number'],o.get('payment_method','credit'),'COD in full at collection' if o.get('payment_method')=='cod' else str(len(o['payments']))+' salary installment(s)',o.get('payment_reference','')]])
     format_sheets(sheets)
     return workbook_stream(book)
 
@@ -87,7 +87,7 @@ def export_payment_terms(orders):
         method=o.get('payment_method','credit');payments=o['payments'];details=o.get('payment_terms') or {}
         label=details.get('label') or ('Cash on delivery / collection' if method=='cod' else 'Salary deduction')
         terms.append([safe(x) for x in [o['location'],u['name'],u['employee_id'],o['sale_name'],o['id'],o['order_date'],o['order_status'],deleted,reconcile,method,label,details.get('credit_months',len(payments)),o['total_cents']/100,o.get('payment_status',o['payroll_status']),o['payroll_status'],o['pickup_date'] if method=='cod' else '',o.get('payment_received_at',''),o.get('payment_reference',''),o['authorization']]])
-        for pay in ([] if deleted or requires_validation(o) else payments):
+        for pay in (payments if operational(o) else []):
             schedule_sheet.append([safe(x) for x in [o['location'],u['name'],u['employee_id'],o['sale_name'],o['id'],o['order_status'],deleted,reconcile,pay['month'],pay['amount_cents']/100,o['payroll_status']]])
     format_sheets({'Payment Terms':terms,'Payment Schedule':schedule_sheet})
     return workbook_stream(book)
