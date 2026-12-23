@@ -313,6 +313,14 @@ fraudulent purchase. Approval requires explicit confirmation of both the complet
 payment/personal-use terms and the shop declaration. GET requests never record
 consent. Rejections and fraud reports remain visible in the admin dashboard;
 administrators can record an investigation note without authorizing the purchase.
+Requests appear in the Orders table, where the source filter shows admin-prepared
+purchases. Unaccepted requests are excluded from order totals, exports and bulk
+actions; after acceptance the corresponding order appears instead. The pending
+filter includes requests awaiting employee approval; expired, cancelled, rejected
+and fraud-reported requests appear under all approval statuses. Admins can cancel
+awaiting requests with a reason; the employee cannot subsequently approve them.
+For accepted purchases, Cancel order uses the existing deletion and reconciliation
+safeguards. Cancellation does not reverse payments, collections or external records.
 
 Admin entry and employee approval are permitted from sale opening through the
 end of the scheduled pickup day in Jamaica (midnight of the following day is

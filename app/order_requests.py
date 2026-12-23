@@ -15,6 +15,7 @@ from .database import connect, external
 from .domain import LOCATIONS, check_tenure, now, payment_terms, quote
 from .email_auth import send_message
 from .invoice_email import deliver_invoice, error_code
+from .order_workflow import reason_from
 from .pickup_responses import public_url
 
 
@@ -230,6 +231,24 @@ def register(app, admin, employee, all_sales, sale_catalog, validate_limits, bui
             return jsonify(deliver(request_id))
         except ValueError as error:
             return jsonify(error=str(error)), 400
+
+    @app.post('/admin/order-requests/<request_id>/cancel')
+    def cancel_order_request(request_id):
+        actor = admin()
+        data = request.get_json()
+        if not isinstance(data, dict):
+            abort(400, description='Enter a cancellation reason.')
+        reason = reason_from(data)
+        with connect(app.config['DB']) as db:
+            db.execute('BEGIN IMMEDIATE')
+            prepared = saved(db, request_id)
+            if prepared['status'] != 'awaiting_employee':
+                abort(409, description='This request is no longer awaiting employee approval. Refresh the report.')
+            prepared.update(status='cancelled', cancelled_at=now().isoformat(),
+                            cancelled_by=actor['sub'], cancellation_reason=reason)
+            persist(db, prepared)
+            audit(db, actor['sub'], 'admin_cancelled_order_request', {'request_id':request_id,'reason':reason})
+        return jsonify(prepared)
 
     @app.post('/admin/order-requests/<request_id>/review')
     def review_flagged_request(request_id):

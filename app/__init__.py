@@ -372,12 +372,17 @@ def create_app(test_config=None):
         sales=sorted(all_sales(),key=lambda sale:(sale['opens_at'],sale['name']),reverse=True)
         selected_sale=request.args.get('sale_id','');selected_location=request.args.get('location','')
         selected_view=request.args.get('view','all');selected_approval=request.args.get('approval','all')
+        order_requests=list_requests(app,sale_id=selected_sale,location=selected_location)
+        table_requests=[item for item in order_requests
+                        if item['status']!='accepted' and selected_view!='deleted'
+                        and (selected_approval=='all' or
+                             (selected_approval=='pending' and item['status']=='awaiting_employee' and not item['expired']))]
         history_sales=[sale for sale in sales if not selected_sale or sale['id']==selected_sale]
         if selected_location or selected_view not in ('','all') or selected_approval!='all':
             matching_sales={order['sale_id'] for order in orders}
             history_sales=[sale for sale in history_sales if sale['id'] in matching_sales]
         summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
-        return render_template('reports.html',sales=sales,history_sales=history_sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date(),selected_location),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=selected_sale,selected_location=selected_location,selected_view=selected_view,selected_approval=selected_approval,order_requests=list_requests(app,sale_id=selected_sale,location=selected_location))
+        return render_template('reports.html',sales=sales,history_sales=history_sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date(),selected_location),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=selected_sale,selected_location=selected_location,selected_view=selected_view,selected_approval=selected_approval,requests_by_id={item['id']:item for item in order_requests},table_requests=table_requests)
     @app.post('/admin/reports/orders/bulk')
     def bulk_report_orders():
         user=admin();data=request.get_json()

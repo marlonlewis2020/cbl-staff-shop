@@ -1,13 +1,14 @@
-function setupTableSearch(tableId,inputId,emptyId,onChange=()=>{}){
+function setupTableSearch(tableId,inputId,emptyId,onChange=()=>{},filter=null){
   const rows=[...document.querySelectorAll('#'+tableId+' [data-search-row]')];
   const input=document.getElementById(inputId),empty=document.getElementById(emptyId);
   const update=()=>{
     const query=input.value.trim().toLocaleLowerCase();
-    rows.forEach(row=>{row.hidden=!(row.textContent+' '+(row.dataset.searchExtra||'')).toLocaleLowerCase().includes(query)});
+    rows.forEach(row=>{row.hidden=!(row.textContent+' '+(row.dataset.searchExtra||'')).toLocaleLowerCase().includes(query)||(filter&&filter.value!=='all'&&row.dataset.source!==filter.value)});
     empty.hidden=rows.some(row=>!row.hidden);
     onChange();
   };
   input.addEventListener('input',update);
+  if(filter)filter.addEventListener('change',update);
   update();
 }
 setupTableSearch('report-reviews','review-search','review-search-empty');
@@ -56,7 +57,7 @@ if(bulkOrderForm){
     boxes.forEach(box=>{if(box.closest('tr').hidden)box.checked=false});
     updateSelection();
     updateOrderRows();
-  });
+  },document.getElementById('order-source'));
 }
 
 document.querySelectorAll('[data-cod]').forEach(button=>button.onclick=async()=>{
@@ -68,6 +69,16 @@ document.querySelectorAll('[data-resend-request]').forEach(button=>button.onclic
     await api('/admin/order-requests/'+encodeURIComponent(button.dataset.resendRequest)+'/resend',{},{
       button,success:result=>({message:result.email_status==='sent'?'Employee review email sent.':'Review email failed. Check the delivery status and retry.',type:result.email_status==='sent'?'success':'warning'}),persist:true
     });
+    location.reload();
+  }catch(error){showActionError(error)}
+});
+document.querySelectorAll('[data-cancel-request]').forEach(button=>button.onclick=async()=>{
+  const reason=prompt('Reason for cancelling this purchase request:');
+  if(reason===null)return;
+  if(!reason.trim()){showActionError(Error('Enter a cancellation reason.'));return}
+  if(!confirm('Cancel this request? The employee will no longer be able to approve it.'))return;
+  try{
+    await api('/admin/order-requests/'+encodeURIComponent(button.dataset.cancelRequest)+'/cancel',{reason},{button,success:'Purchase request cancelled.',persist:true});
     location.reload();
   }catch(error){showActionError(error)}
 });

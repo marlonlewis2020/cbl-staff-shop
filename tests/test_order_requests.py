@@ -112,6 +112,96 @@ def test_employee_approval_promotes_once_then_admin_validates(requests_system):
         assert db.execute('SELECT COUNT(*) FROM orders').fetchone()[0] == 1
 
 
+def report_order_rows(admin, query=''):
+    page = admin.get('/admin/reports' + query)
+    assert page.status_code == 200
+    table = page.data.decode().split('<table id="report-orders">', 1)[1].split('</table>', 1)[0]
+    return re.findall(r'<tr [^>]*data-search-row.*?</tr>', table, re.DOTALL)
+
+
+def test_request_appears_in_orders_table_until_accepted(requests_system):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    _, admin, employee, target, _, _, _ = requests_system
+    prepared = prepare(admin)
+    rows = report_order_rows(admin)
+    row = next(row for row in rows if prepared['id'] in row)
+    assert target['name'] in row and 'AA583001' in row
+    assert 'Purchase request (not an order)' in row and 'awaiting employee' in row
+    assert 'Not authorized' in row and 'data-select-order' not in row
+    assert 'id="request-' + prepared['id'] in row
+    assert 'data-source="admin_request"' in row and 'data-cancel-request' in row
+    assert b'id="order-source"' in admin.get('/admin/reports').data
+    assert b'Orders (0 orders, 1 requests)' in admin.get('/admin/reports').data
+    workbook = load_workbook(BytesIO(admin.get('/admin/export.xlsx').data))
+    assert workbook['Orders'].max_row == 1
+    assert len(report_order_rows(admin, '?view=active')) == 1
+    assert len(report_order_rows(admin, '?approval=pending')) == 1
+    assert not report_order_rows(admin, '?approval=approved')
+    assert not report_order_rows(admin, '?view=deleted')
+    assert not report_order_rows(admin, '?location=Other')
+    assert not report_order_rows(admin, '?sale_id=other')
+
+    assert decide(employee, prepared).status_code == 302
+    rows = [row for row in report_order_rows(admin) if prepared['id'] in row]
+    assert len(rows) == 1
+    assert 'Purchase request (not an order)' not in rows[0]
+    assert 'data-select-order' in rows[0]
+    assert 'data-source="admin_request"' in rows[0] and 'Cancel order' in rows[0]
+
+
+def test_admin_cancels_pending_request_and_blocks_employee_approval(requests_system):
+    app, admin, employee, _, _, invoices, _ = requests_system
+    prepared = prepare(admin)
+    path = '/admin/order-requests/' + prepared['id'] + '/cancel'
+    assert employee.post(path, json={'reason': 'No longer needed'}).status_code == 403
+    assert admin.post(path, json={'reason': '  '}).status_code == 400
+    result = admin.post(path, json={'reason': 'No longer needed'})
+    assert result.status_code == 200 and result.json['status'] == 'cancelled'
+    assert decide(employee, prepared).status_code == 409
+    assert admin.post('/admin/order-requests/' + prepared['id'] + '/resend', json={}).status_code == 409
+    assert admin.post(path, json={'reason': 'Again'}).status_code == 409
+    row = next(row for row in report_order_rows(admin) if prepared['id'] in row)
+    assert 'cancelled' in row and 'No longer needed' in row
+    assert 'data-cancel-request' not in row and not invoices
+    with sqlite3.connect(app.config['DB']) as db:
+        assert db.execute('SELECT COUNT(*) FROM orders').fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM audit WHERE action='admin_cancelled_order_request'").fetchone()[0] == 1
+
+
+def test_accepted_request_cancellation_uses_existing_order_safeguards(requests_system):
+    app, admin, employee, _, _, _, _ = requests_system
+    prepared = prepare(admin)
+    assert decide(employee, prepared).status_code == 302
+    assert admin.post('/admin/order-requests/' + prepared['id'] + '/cancel', json={'reason': 'Stale'}).status_code == 409
+    with sqlite3.connect(app.config['DB']) as db:
+        order = json.loads(db.execute('SELECT payload FROM orders WHERE id=?', (prepared['id'],)).fetchone()[0])
+        order['payment_received_at'] = '2026-12-17'
+        db.execute('UPDATE orders SET payload=? WHERE id=?', (json.dumps(order), prepared['id']))
+    result = admin.post('/api/orders/' + prepared['id'] + '/delete', json={'reason': 'Cancelled by admin'})
+    assert result.status_code == 200 and result.json['deletion_requires_reconciliation']
+    assert result.json['deletion_reason'] == 'Cancelled by admin'
+    row = next(row for row in report_order_rows(admin) if prepared['id'] in row)
+    assert 'Deleted' in row and 'Review payment / collection / SharePoint' in row
+
+
+@pytest.mark.parametrize('decision,status', [('reject', 'rejected'), ('fraud', 'fraud reported')])
+def test_decided_requests_show_only_in_all_approval_view(requests_system, decision, status):
+    _, admin, employee, _, _, _, _ = requests_system
+    prepared = prepare(admin)
+    assert decide(employee, prepared, decision, note='Not my purchase', authorize='', confirm_shop='').status_code == 302
+    assert status in next(row for row in report_order_rows(admin) if prepared['id'] in row)
+    assert not report_order_rows(admin, '?approval=pending')
+
+
+def test_expired_request_shows_only_in_all_approval_view(requests_system):
+    _, admin, _, _, _, _, clock = requests_system
+    prepared = prepare(admin)
+    clock[0] = datetime.fromisoformat('2026-12-21T00:00:00-05:00')
+    assert 'Expired - approval closed' in next(row for row in report_order_rows(admin) if prepared['id'] in row)
+    assert not report_order_rows(admin, '?approval=pending')
+
+
 @pytest.mark.parametrize('missing', ['authorize', 'confirm_shop', 'review_token'])
 def test_approval_requires_all_displayed_terms(requests_system, missing):
     app, admin, employee, _, _, invoices, _ = requests_system

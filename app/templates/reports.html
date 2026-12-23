@@ -45,8 +45,6 @@
     <div class="panel"><small>Calculated balance · matching orders</small><h2>JMD {{'{:,.2f}'.format(metrics.balance_cents/100)}}</h2></div>
   </div>
   <p class="muted">Participation, balances and popular items include all orders matching the selected filters, including pending, cancelled or deleted orders when selected. Calculated balances for those orders are not necessarily amounts owed; deleted orders may still need reconciliation. Balances use recorded payroll deductions, COD receipts, credits and completed refunds only. Payroll schedules are not payments, and unrecorded or historical deductions may make these balances higher than the actual amount owed.</p>
-  {% include 'order_request_dashboard.html' %}
-
   <section class="panel dashboard-section">
     <h2>Balance and participation by pickup location</h2>
     <p>Parish boundaries are shown for geographic context. Pickup markers are approximate, spread apart where necessary, and are not site addresses. Hover, focus or tap a marker for its details. Select a location in the table to zoom to its marker; select it again to restore the map. Participation counts distinct employees per location; an employee can appear at more than one location.</p>
@@ -97,7 +95,7 @@
     {% for sale in history_sales %}<tr><td><a href="{{url_for('reports',sale_id=sale.id,location=selected_location,view=selected_view,approval=selected_approval)}}">{{sale.name}}</a></td><td>{{sale.opens_at}}</td><td>{{sale.closes_at}}</td><td>{{sale.pickup_date or 'To be confirmed'}}</td><td>{{'Enabled' if sale.enabled else 'Disabled'}}</td></tr>
     {% else %}<tr><td colspan="5">No sales match these filters.</td></tr>{% endfor %}
   </tbody></table></div>
-  <h2>Orders ({{orders|length}})</h2><div id="error" role="alert"></div>
+  <div class="row"><h2>Orders ({{orders|length}} orders, {{table_requests|length}} requests)</h2><a class="button" href="{{url_for('admin_order_request_form')}}">Prepare employee order</a></div><div id="error" role="alert"></div>
   <form id="bulk-order-actions" class="panel">
     <fieldset>
       <legend>Selected order actions</legend>
@@ -113,16 +111,35 @@
   </form>
   <label for="order-search">Search orders</label>
   <input id="order-search" type="search" placeholder="Name, order number, item or location">
-  <p class="muted">Scroll the Orders table to see more orders. Select all applies to all search matches, including orders outside the scroll area.</p>
+  <label for="order-source">Order source (table only)</label>
+  <select id="order-source"><option value="all">All sources</option><option value="admin_request">Admin-prepared purchases</option><option value="self_service">Other orders</option></select>
+  <p class="muted">Purchase requests are not accepted orders and are excluded from totals and downloads until approved by the employee. Pending filters include requests awaiting employee approval; rejected, fraud-reported and expired requests appear under all approval statuses. Requests are not selectable for order actions. Scroll the Orders table to see more rows. Select all applies to all matching orders, including orders outside the scroll area.</p>
   <p id="order-search-empty" class="muted" hidden>No orders match this search.</p>
   <div class="panel scroll limited-table orders-table"><table id="report-orders"><thead><tr><th><input type="checkbox" id="select-all-orders" aria-label="Select all visible active orders"></th><th>Employee / sale</th><th>Order</th><th>Items ordered</th><th>Value</th><th>Payment</th><th>Collection</th><th>Actions</th></tr></thead><tbody tabindex="0" role="region" aria-label="Scrollable orders">
+  {% for prepared in table_requests %}
+    <tr id="request-{{prepared.id}}" data-search-row data-source="admin_request" data-search-extra="{{prepared.employee.email}}">
+      <td></td>
+      <td>{{prepared.employee.name}}<br>{{prepared.employee.employee_id}} · {{prepared.location}}<br>{{prepared.sale.name}}<br>Department: {{prepared.employee.get('department') or 'Unknown'}}</td>
+      <td><strong>Purchase request (not an order)</strong><br>{{prepared.id}}<br><small>Prepared: {{prepared.created_at}}<br>{{'Expired - approval closed' if prepared.expired else prepared.status|replace('_',' ')}}</small></td>
+      <td>{% for line in prepared.lines %}<div>{{line.quantity}} {{line.uom}} &times; {{line.description}} ({{line.sku}})</div>{% endfor %}</td>
+      <td>JMD {{'{:,.2f}'.format(prepared.total_cents/100)}}</td>
+      <td>{{prepared.terms.label}}<br>Not authorized</td>
+      <td>Not applicable</td>
+      <td><div class="action-group">
+        <details><summary>Request details</summary><p>Prepared by {{prepared.created_by_name}} · {{prepared.employee.email}}</p><p>Review email: {{prepared.email_status}}{% if prepared.get('email_error_code') %} · {{prepared.email_error_code}}{% endif %}<br>Approval deadline (exclusive): {{prepared.expires_at}}</p><p>{{prepared.get('employee_note') or 'No employee note.'}}</p>{% if prepared.get('cancellation_reason') %}<p>Cancelled by {{prepared.cancelled_by}} on {{prepared.cancelled_at}}: {{prepared.cancellation_reason}}</p>{% endif %}</details>
+        {% if prepared.status=='awaiting_employee' %}{% if not prepared.expired %}<button type="button" class="secondary" data-resend-request="{{prepared.id}}">Resend review email</button>{% endif %}<button type="button" class="danger" data-cancel-request="{{prepared.id}}">Cancel request</button>{% endif %}
+        {% if prepared.status=='fraud_reported' %}{% if prepared.get('fraud_reviewed_at') %}<p>Reviewed by {{prepared.fraud_reviewed_by}} on {{prepared.fraud_reviewed_at}}: {{prepared.fraud_review_note}}</p>{% else %}<form action="{{url_for('review_flagged_request',request_id=prepared.id)}}" method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><label>Investigation note<textarea name="note" maxlength="500" required></textarea></label><button type="submit">Mark fraud report reviewed</button></form>{% endif %}{% endif %}
+      </div></td>
+    </tr>
+  {% endfor %}
   {% for o in orders %}
     {% set awaiting_validation = o.get('source')=='admin_request' and not o.get('validated_at') %}
     {% set can_process=not o.get('deleted_at') and not awaiting_validation and (not o.get('workflow_version') or o.get('approval_state')=='approved') %}
-    <tr data-search-row data-search-extra="{{o.sales_order_number}}">
+    {% set prepared = requests_by_id.get(o.id) %}
+    <tr id="request-{{o.id}}" data-search-row data-source="{{'admin_request' if o.get('source')=='admin_request' else 'self_service'}}" data-search-extra="{{o.sales_order_number}}">
       <td>{% if not o.get('deleted_at') %}<input type="checkbox" data-select-order="{{o.id}}" data-version="{{o.get('order_version',0)}}" data-pending="{{'true' if o.get('workflow_version') and o.get('approval_state')=='pending' else 'false'}}" aria-label="Select order {{o.id}} for {{o.employee.name}}">{% endif %}</td>
       <td>{{o.employee.name}}<br>{{o.employee.employee_id}} · {{o.location}}<br>{{o.sale_name}}<br>Department: {{o.employee.get('department') or 'Unknown'}}</td>
-      <td><a href="{{url_for('invoice',order_id=o.id)}}">{{o.id}}</a><br><small>Ordered: {{o.order_date}}<br>{{o.order_status}}<br>Payroll: {{o.payroll_status}}<br>Excel: {{o.sync_status}}</small></td>
+      <td><a href="{{url_for('invoice',order_id=o.id)}}">{{o.id}}</a><br><small>{% if o.get('source')=='admin_request' %}Admin-prepared purchase<br>{% endif %}Ordered: {{o.order_date}}<br>{{o.order_status}}<br>Payroll: {{o.payroll_status}}<br>Excel: {{o.sync_status}}</small></td>
       <td>{% for line in o.lines %}<div>{{line.quantity}} {{line.uom}} &times; {{line.description}} ({{line.sku}})</div>{% endfor %}</td>
       <td>JMD {{'{:,.2f}'.format(o.total_cents/100)}}</td>
       <td>{{'COD' if o.get('payment_method')=='cod' else 'Salary deduction'}}<br>{{o.get('payment_status',o.payroll_status)}}
@@ -139,13 +156,14 @@
       </td>
       <td>{% if o.get('pickup_confirmed_at') %}{% if o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at') %}<strong class="deleted-note">Disputed: employee reports not collected</strong><br>{% endif %}Confirmed {{o.pickup_confirmed_at}}<br>Reference: {{o.collection_signature_reference}}{% elif o.get('pickup_response_answer')=='no' %}Employee reports not yet collected{% elif o.get('pickup_reported_at') %}Employee reported {{o.pickup_reported_at}}{% else %}Awaiting pickup{% endif %}</td>
       <td><div class="action-group">
+        {% if prepared %}<details><summary>Purchase request details</summary><p>Prepared by {{prepared.created_by_name}} on {{prepared.created_at}} · {{prepared.employee.email}}</p><p>Employee accepted on {{prepared.decided_at}}. {{prepared.get('employee_note') or 'No employee note.'}}</p><p>Review email: {{prepared.email_status}}{% if prepared.get('email_error_code') %} · {{prepared.email_error_code}}{% endif %}</p></details>{% endif %}
         {% if o.get('source')=='admin_request' and not o.get('validated_at') and not o.get('deleted_at') %}<form action="{{url_for('validate_prepared_order',order_id=o.id)}}" method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><button type="submit">Validate employee-approved order</button></form>{% endif %}
         <a class="button" href="/admin/orders/{{o.id}}/review">Review order{% if not o.get('workflow_version') %} (legacy){% endif %}</a>
         {% for claim in o.get('discrepancies',[]) %}{% if claim.status in ['pending','replacement_pending','credit_reconciliation'] %}<strong class="deleted-note">Pickup discrepancy: {{claim.status.replace('_',' ')}}</strong>{% endif %}{% endfor %}
         {% if o.get('reconciliation_required') %}<strong class="deleted-note">Financial reconciliation required</strong>{% endif %}
         <a class="button secondary" href="/orders/{{o.id}}/invoice" target="_blank" rel="noopener">{{'Proforma' if o.get('approval_state')=='pending' else 'Documents'}}</a><button type="button" class="secondary" data-invoice-email="{{o.id}}">Email latest document</button>
         {% if not o.get('deleted_at') %}
-        <button type="button" class="danger" data-delete-order="{{o.id}}">Delete order</button>
+        <button type="button" class="danger" data-delete-order="{{o.id}}">{{'Cancel order' if o.get('source')=='admin_request' else 'Delete order'}}</button>
         {% if can_process and o.get('payment_method')=='cod' and not o.get('payment_received_at') %}<button type="button" data-cod="{{o.id}}">Record COD payment</button>{% endif %}
         {% if not awaiting_validation %}<button type="button" class="secondary" data-official="{{o.id}}">Update official fields</button>{% endif %}
         {% if can_process and (not o.get('pickup_confirmed_at') or (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at'))) %}<button type="button" data-confirm="{{o.id}}">Confirm signed collection</button>{% endif %}
@@ -159,5 +177,5 @@
 {% endblock %}
 {% block scripts %}
 <script id="dashboard-chart-data" type="application/json">{{ {'departments':metrics.departments,'monthly':metrics.monthly}|tojson }}</script>
-<script src="/static/dashboard.js?v=map-motion-500ms-20261215"></script>
+<script src="/static/dashboard.js?v=order-source-20261222"></script>
 {% endblock %}
