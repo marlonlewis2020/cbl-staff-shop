@@ -54,8 +54,8 @@ def send_sales_order_email(recipient, sale, orders):
     message['To'] = recipient
     message['Subject'] = 'CBL Staff Shop · Order items for ' + sale['name']
     message.set_content(
-        f"Attached are {len(orders)} order(s) for {sale['name']}.\n"
-        "The workbook contains only the Order Items sheet for sales processing.")
+        f"Hello.\n\nAttached are {len(orders)} order(s) for {sale['name']}.\n\n"
+        "The workbook contains only the Order Items sheet for sales processing.\n\nKind Regards,\n\nCBL Staff Shop")
     content = export_order_items(orders).getvalue()
     sale_name = re.sub(r'[^A-Za-z0-9_-]+', '_', sale['name']).strip('_') or sale['id']
     message.add_attachment(
