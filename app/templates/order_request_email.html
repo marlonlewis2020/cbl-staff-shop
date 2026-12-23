@@ -8,6 +8,7 @@
 <p>Collection: {{prepared.location}} · {{prepared.sale.pickup_date or 'To be confirmed'}}</p>
 <p>Sign in as the employee named above to review every item, the payment schedule and all terms. You may approve, reject, or flag this as a fraudulent purchase.</p>
 <p style="margin:30px 0"><a style="background:#174337;color:white;padding:15px 20px;text-decoration:none;border-radius:8px" href="{{link}}">Review purchase request</a></p>
+<p>This review link expires 24 hours after delivery.{% if prepared.sale.pickup_date %} If it expires before the pickup date, sign in and request a new verification email from the review page.{% endif %}</p>
 <p>Approval closes at {{prepared.expires_at}} (exclusive deadline; Jamaica time).</p>
 <p>No order, invoice or payroll authorization exists until you approve. Once accepted, the order awaits admin validation and you receive a proforma invoice. Never share your sign-in code.</p>
 </main></body></html>

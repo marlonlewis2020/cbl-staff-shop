@@ -6,9 +6,10 @@ import time
 import uuid
 from datetime import datetime, time as day_time, timedelta
 from email.message import EmailMessage
+from urllib.parse import urlencode
 
 from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
-from itsdangerous import BadSignature, URLSafeTimedSerializer
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from .bamboohr import failure_code
 from .database import connect, external
@@ -17,6 +18,8 @@ from .email_auth import send_message
 from .invoice_email import deliver_invoice, error_code
 from .order_workflow import reason_from
 from .pickup_responses import public_url
+
+EMAIL_LINK_MAX_AGE = 24 * 60 * 60
 
 
 def deadline(sale):
@@ -49,11 +52,16 @@ def send_review_email(prepared, link):
     message['From'] = sender
     message['To'] = prepared['employee']['email']
     message['Subject'] = 'CBL Staff Shop - Review your proposed purchase'
+    link_expiry_message = (
+        'If it expires before the pickup date, sign in and request a new verification email from the review page.\n\n'
+        if prepared['sale'].get('pickup_date') else '\n\n'
+    )
     message.set_content(
         f"Hello {prepared['employee']['name']},\n\n"
         f"An administrator prepared purchase request {prepared['id']} for {prepared['sale']['name']}.\n"
         f"Total: JMD {prepared['total_cents']/100:,.2f}\n"
         f"Review by: {prepared['expires_at']} (exclusive deadline).\n\n"
+        f"Review link expires 24 hours after delivery. {link_expiry_message}"
         f"Sign in to review the items and all terms, approve, reject, or report a fraudulent purchase:\n{link}\n\n"
         "This is not an accepted order or an invoice. No order or payment authorization is recorded until you approve.")
     message.add_alternative(render_template('order_request_email.html', prepared=prepared, link=link), subtype='html')
@@ -126,7 +134,9 @@ def register(app, admin, employee, all_sales, sale_catalog, validate_limits, bui
             persist(db, prepared)
         code = None
         try:
-            app.config.get('ORDER_REQUEST_EMAIL_SENDER', send_review_email)(prepared, base+'/employee-order-requests/'+request_id)
+            token = signer.dumps(dict(id=request_id, digest=digest(prepared)))
+            link = base+'/employee-order-requests/'+request_id+'?'+urlencode({'token': token})
+            app.config.get('ORDER_REQUEST_EMAIL_SENDER', send_review_email)(prepared, link)
         except Exception as error:
             code = error_code(error, 'smtp')
             app.logger.warning('Employee order review email failed [%s]; request remains saved.', code)
@@ -232,6 +242,22 @@ def register(app, admin, employee, all_sales, sale_catalog, validate_limits, bui
         except ValueError as error:
             return jsonify(error=str(error)), 400
 
+    @app.post('/employee-order-requests/<request_id>/resend')
+    def employee_resend_order_request(request_id):
+        user = employee()
+        prepared = owned(request_id, user)
+        pickup_date = prepared['sale'].get('pickup_date')
+        if (prepared['status'] != 'awaiting_employee' or not pickup_date
+                or datetime.fromisoformat(pickup_date).date() < now().date()
+                or now() >= datetime.fromisoformat(prepared['expires_at'])):
+            abort(409, description='A new review email is available only while this request is awaiting approval through its pickup date.')
+        result = deliver(request_id)
+        if result['email_status'] == 'sent':
+            flash('A new purchase request verification email was sent.', 'success')
+        else:
+            flash('The verification email could not be sent. Please try again later.', 'warning')
+        return redirect(url_for('employee_order_review', request_id=request_id))
+
     @app.post('/admin/order-requests/<request_id>/cancel')
     def cancel_order_request(request_id):
         actor = admin()
@@ -279,12 +305,32 @@ def register(app, admin, employee, all_sales, sale_catalog, validate_limits, bui
     @app.get('/employee-order-requests/<request_id>')
     def employee_order_review(request_id):
         if not session.get('user'):
-            session['order_review_next'] = url_for('employee_order_review',request_id=request_id)
+            token = request.args.get('token')
+            session['order_review_next'] = url_for('employee_order_review', request_id=request_id, **({'token': token} if token else {}))
             return redirect(url_for('login'))
         user = employee()
         prepared = owned(request_id, user)
+        link_expired = False
+        token = request.args.get('token')
+        if token:
+            try:
+                signed = signer.loads(token, max_age=EMAIL_LINK_MAX_AGE)
+            except SignatureExpired:
+                link_expired = True
+            except BadSignature:
+                abort(400, description='This purchase request email link is invalid.')
+            else:
+                if signed != dict(id=request_id, digest=digest(prepared)):
+                    abort(409, description='This purchase request has changed. Request a new email from the Orders page.')
+        pickup_date = prepared['sale'].get('pickup_date')
+        can_resend_email = bool(
+            link_expired and prepared['status'] == 'awaiting_employee' and pickup_date
+            and datetime.fromisoformat(pickup_date).date() >= now().date()
+            and now() < datetime.fromisoformat(prepared['expires_at'])
+        )
         return render_template('order_request_review.html', prepared=prepared,
                                expired=now()>=datetime.fromisoformat(prepared['expires_at']),
+                               link_expired=link_expired, can_resend_email=can_resend_email,
                                review_token=signer.dumps(dict(id=request_id,digest=digest(prepared))))
 
     @app.post('/employee-order-requests/<request_id>')

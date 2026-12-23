@@ -5,13 +5,26 @@
   <p>Prepared by {{prepared.created_by_name}} on {{prepared.created_at}} for <strong>{{prepared.employee.name}}</strong> · {{prepared.employee.employee_id}}.</p>
   <p><strong>Status:</strong> {{'Expired - approval closed' if expired and prepared.status=='awaiting_employee' else prepared.status|replace('_',' ')}}</p>
   <p>{{prepared.sale.name}} · {{prepared.location}} · Pickup {{prepared.sale.pickup_date or 'To be confirmed'}}<br>Approval deadline (exclusive): {{prepared.expires_at}} · Jamaica time</p>
+  {% if link_expired %}
+  <div class="notice" role="status">
+    <p>This purchase request email link has expired. For security, use a current verification link to approve the request.</p>
+    {% if can_resend_email %}
+    <form method="post" action="{{url_for('employee_resend_order_request',request_id=prepared.id)}}">
+      <input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+      <button type="submit" class="secondary">Request a new verification email</button>
+    </form>
+    {% else %}
+    <p>A new verification email is unavailable because the request is no longer awaiting approval or the pickup date has passed.</p>
+    {% endif %}
+  </div>
+  {% endif %}
   <div class="scroll"><table><thead><tr><th>Item</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>{% for line in prepared.lines %}<tr><td>{{line.description}}<br><small>{{line.sku}}</small></td><td>{{line.quantity}} {{line.uom}}</td><td>JMD {{'{:,.2f}'.format(line.total_cents/100)}}</td></tr>{% endfor %}</tbody></table></div>
   <h2>Total: JMD {{'{:,.2f}'.format(prepared.total_cents/100)}}</h2>
   <h2>Payment terms</h2><p>{{prepared.terms.label}}</p><p>{{prepared.terms.authorization}}</p>
   {% for pay in prepared.terms.schedule %}<p>{{pay.month}} · JMD {{'{:,.2f}'.format(pay.amount_cents/100)}}</p>{% endfor %}
   {% if prepared.status=='awaiting_employee' %}
   <div class="notice">This request does not reserve your sale allowance. Your eligibility and combined orders will be checked when you approve. Approval creates an order awaiting admin validation, not a confirmed collection or payment.</div>
-  {% if not expired %}
+  {% if not expired and not link_expired %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{csrf_token()}}"><input type="hidden" name="review_token" value="{{review_token}}"><input type="hidden" name="decision" value="accept">
     <label class="consent"><input type="checkbox" name="authorize" value="yes" required><span>I have reviewed every item, the total, payment method and schedule above, and I accept the displayed personal-use, no-resale and payment authorization terms.</span></label>

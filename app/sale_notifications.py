@@ -80,6 +80,10 @@ def process_next(app):
         from .order_documents import process_document_job
         process_document_job(app,job_id,json.loads(raw))
         return True
+    if kind=='sales_order_items':
+        from .sales_order_email import process_job
+        process_job(app,job_id,json.loads(raw))
+        return True
     payload=json.loads(raw);sale=payload['sale'];bamboo=app.extensions['bamboohr'];result=dict(sent=0,failed=0,excluded=0,total=None);recipients=[]
     def save(status):
         with connect(app.config['DB']) as db:db.execute('UPDATE notification_jobs SET status=?,updated_at=?,result=? WHERE id=?',(status,now().isoformat(),json.dumps(result),job_id))

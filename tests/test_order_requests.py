@@ -2,9 +2,13 @@ import json
 import re
 import sqlite3
 import uuid
+from io import BytesIO
 from datetime import datetime
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import pytest
+from itsdangerous import TimestampSigner, URLSafeTimedSerializer
+from openpyxl import load_workbook
 
 from test_app import acknowledge, sale
 from test_email_auth import login_system
@@ -63,6 +67,19 @@ def decide(employee, prepared, decision='accept', **changes):
     body = dict(decision=decision, authorize='yes', confirm_shop='yes', review_token=token.group(1).decode() if token else '')
     body.update(changes)
     return employee.post(path, data=body)
+
+
+def submit_shop_order(employee, request_id):
+    items = [dict(sku='AA583001', uom='Pack', quantity=1)]
+    quote = employee.post('/api/quote', json=dict(sale_id='test-sale', items=items, payment_method='credit'))
+    assert quote.status_code == 200, quote.data
+    result = employee.post('/api/orders', json=dict(
+        request_id=request_id, sale_id='test-sale', items=items, location='Head Office',
+        payment_method='credit', authorize=True, quote_token=quote.json['quote_token'],
+        quoted_total_cents=quote.json['total_cents'],
+    ))
+    assert result.status_code == 201, result.data
+    return result.json
 
 
 def test_employee_approval_promotes_once_then_admin_validates(requests_system):
@@ -131,6 +148,7 @@ def test_request_appears_in_orders_table_until_accepted(requests_system):
     assert 'Not authorized' in row and 'data-select-order' not in row
     assert 'id="request-' + prepared['id'] in row
     assert 'data-source="admin_request"' in row and 'data-cancel-request' in row
+    assert 'Resend verification email' in row
     assert b'id="order-source"' in admin.get('/admin/reports').data
     assert b'Orders (0 orders, 1 requests)' in admin.get('/admin/reports').data
     workbook = load_workbook(BytesIO(admin.get('/admin/export.xlsx').data))
@@ -163,6 +181,8 @@ def test_admin_cancels_pending_request_and_blocks_employee_approval(requests_sys
     assert admin.post(path, json={'reason': 'Again'}).status_code == 409
     row = next(row for row in report_order_rows(admin) if prepared['id'] in row)
     assert 'cancelled' in row and 'No longer needed' in row
+    assert not any(prepared['id'] in row for row in report_order_rows(admin, '?view=active'))
+    assert any(prepared['id'] in row for row in report_order_rows(admin, '?view=deleted'))
     assert 'data-cancel-request' not in row and not invoices
     with sqlite3.connect(app.config['DB']) as db:
         assert db.execute('SELECT COUNT(*) FROM orders').fetchone()[0] == 0
@@ -200,6 +220,8 @@ def test_expired_request_shows_only_in_all_approval_view(requests_system):
     clock[0] = datetime.fromisoformat('2026-12-21T00:00:00-05:00')
     assert 'Expired - approval closed' in next(row for row in report_order_rows(admin) if prepared['id'] in row)
     assert not report_order_rows(admin, '?approval=pending')
+    assert not any(prepared['id'] in row for row in report_order_rows(admin, '?view=active'))
+    assert any(prepared['id'] in row for row in report_order_rows(admin, '?view=deleted'))
 
 
 @pytest.mark.parametrize('missing', ['authorize', 'confirm_shop', 'review_token'])
@@ -289,18 +311,20 @@ def test_non_admin_and_wrong_employee_cannot_authorize(requests_system):
 
 
 def test_email_login_returns_employee_to_review(requests_system):
-    app, admin, _, target, _, _, _ = requests_system
+    app, admin, _, target, emails, _, _ = requests_system
     prepared = prepare(admin)
     client = app.test_client()
     acknowledge(client)
     path = '/employee-order-requests/' + prepared['id']
-    client.get(path)
+    link = emails[0][1]
+    link_path = urlsplit(link).path + '?' + urlsplit(link).query
+    client.get(link_path)
     codes = []
     app.config['EMAIL_CODE_SENDER'] = lambda email, code: codes.append(code)
     app.extensions['bamboohr'].find_email = lambda email: dict(target)
     assert client.post('/auth/email/request', data={'email': target['email']}).status_code == 200
-    assert client.post('/auth/email/verify', data={'code': codes[0]}).location == path
-    assert client.get(path).status_code == 200
+    assert client.post('/auth/email/verify', data={'code': codes[0]}).location == link_path
+    assert client.get(link_path).status_code == 200
 
 
 def test_delivery_failure_is_visible_and_resend_does_not_duplicate(requests_system):
@@ -321,6 +345,58 @@ def test_delivery_failure_is_visible_and_resend_does_not_duplicate(requests_syst
     assert admin.post(path, json={}).json['email_status'] == 'sent'
     assert admin.post(path, json={}).status_code == 429
     assert len(emails) == 1 and employee.get('/api/orders').json == []
+
+
+def test_employee_can_request_fresh_email_after_24_hour_link_expires(requests_system):
+    import app.order_requests as module
+    app, admin, _, target, emails, _, _ = requests_system
+    prepared = prepare(admin)
+    original_link = emails[0][1]
+    original_token = parse_qs(urlsplit(original_link).query)['token'][0]
+    serializer = URLSafeTimedSerializer(app.secret_key, salt='admin-order-request')
+    signed = serializer.loads(original_token, max_age=module.EMAIL_LINK_MAX_AGE)
+    assert signed['id'] == prepared['id']
+
+    class ExpiredTimestampSigner(TimestampSigner):
+        def get_timestamp(self):
+            return super().get_timestamp() - module.EMAIL_LINK_MAX_AGE - 1
+
+    expired_token = URLSafeTimedSerializer(
+        app.secret_key, salt='admin-order-request', signer=ExpiredTimestampSigner,
+    ).dumps(signed)
+    parts = urlsplit(original_link)
+    expired_link = urlunsplit(parts._replace(query=urlencode({'token': expired_token})))
+    link_path = parts.path + '?' + urlsplit(expired_link).query
+    employee = app.test_client()
+    acknowledge(employee)
+    employee.get(link_path)
+    codes = []
+    app.config['EMAIL_CODE_SENDER'] = lambda email, code: codes.append(code)
+    app.extensions['bamboohr'].find_email = lambda email: dict(target)
+    assert employee.post('/auth/email/request', data={'email': target['email']}).status_code == 200
+    assert employee.post('/auth/email/verify', data={'code': codes[0]}).location == link_path
+    page = employee.get(link_path)
+    assert page.status_code == 200 and b'email link has expired' in page.data
+    assert b'Request a new verification email' in page.data
+    assert b'Accept all terms' not in page.data
+
+    with sqlite3.connect(app.config['DB']) as db:
+        saved = json.loads(db.execute('SELECT payload FROM order_requests WHERE id=?', (prepared['id'],)).fetchone()[0])
+        saved['email_attempt_epoch'] = 0
+        db.execute('UPDATE order_requests SET payload=? WHERE id=?', (json.dumps(saved), prepared['id']))
+    response = employee.post('/employee-order-requests/' + prepared['id'] + '/resend')
+    assert response.status_code == 302 and len(emails) == 2
+    refreshed_token = parse_qs(urlsplit(emails[1][1]).query)['token'][0]
+    assert serializer.loads(refreshed_token, max_age=module.EMAIL_LINK_MAX_AGE) == signed
+    assert employee.get('/api/orders').json == []
+
+
+def test_employee_cannot_request_new_email_after_pickup_date(requests_system):
+    _, _, employee, _, _, _, clock = requests_system
+    prepared = prepare(requests_system[1])
+    clock[0] = datetime.fromisoformat('2026-12-21T00:00:00-05:00')
+    response = employee.post('/employee-order-requests/' + prepared['id'] + '/resend')
+    assert response.status_code == 409
 
 
 @pytest.mark.parametrize('change', ['sale', 'email', 'price', 'blocked'])
@@ -356,6 +432,8 @@ def test_real_review_email_contains_employee_link_and_no_invoice(requests_system
     assert len(messages) == 1 and messages[0]['To'] == target['email']
     html = messages[0].get_body(preferencelist=('html',)).get_content()
     assert '/employee-order-requests/' + prepared['id'] in html
+    assert 'expires 24 hours after delivery' in html
+    assert 'request a new verification email' in html
     assert 'fraudulent purchase' in html and not list(messages[0].iter_attachments())
     assert not invoices
 
@@ -393,3 +471,83 @@ def test_admin_extension_does_not_bypass_other_sale_windows(requests_system, cha
     app, admin, _, _, _, _, _ = requests_system
     sale(admin, **changes)
     assert admin.get('/admin/order-requests/catalog?sale_id=test-sale').status_code == 400
+
+
+def test_sales_team_email_batches_only_unsent_order_items(requests_system, monkeypatch):
+    import app.sales_order_email as module
+    from app.sale_notifications import process_next, public_job
+    app, admin, employee, _, _, _, _ = requests_system
+    sale(admin, closes_at='2026-12-18T16:00:00-05:00')
+    assert admin.post('/admin/settings/sales-team-email', json={'email': 'not-an-email'}).status_code == 400
+    saved_email = admin.post('/admin/settings/sales-team-email', json={'email': 'sales@example.test'})
+    assert saved_email.status_code == 200 and saved_email.json['email'] == 'sales@example.test'
+    assert b'value="sales@example.test"' in admin.get('/admin').data
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("UPDATE notification_jobs SET status='skipped' WHERE status='queued'")
+
+    prepared = prepare(admin)
+    assert decide(employee, prepared).status_code == 302
+    shop_order = submit_shop_order(employee, str(uuid.uuid4()))
+    assert len(module.queued_orders(app)) == 2
+    report = admin.get('/admin/reports').data
+    assert b'id="late-orders-count">2<' in report and prepared['id'].encode() in report
+
+    messages = []
+    monkeypatch.setattr(module, 'send_message', messages.append)
+    queued = admin.post('/admin/reports/late-orders/test-sale/send', json={})
+    assert queued.status_code == 202 and queued.json['order_count'] == 2
+    assert admin.post('/admin/reports/late-orders/test-sale/send', json={}).status_code == 409
+    while public_job(app, queued.json['job_id'])['status'] == 'queued':
+        assert process_next(app)
+    assert public_job(app, queued.json['job_id'])['status'] == 'completed'
+    assert len(module.queued_orders(app)) == 0
+    assert len(messages) == 1 and messages[0]['To'] == 'sales@example.test'
+    attachments = list(messages[0].iter_attachments())
+    assert len(attachments) == 1
+    workbook = load_workbook(BytesIO(attachments[0].get_payload(decode=True)))
+    assert workbook.sheetnames == ['Order Items']
+    rows = list(workbook['Order Items'].values)
+    assert {row[0] for row in rows[1:]} == {prepared['id'], shop_order['id']}
+
+    late_order = submit_shop_order(employee, str(uuid.uuid4()))
+    assert [order['id'] for order in module.queued_orders(app)] == [late_order['id']]
+    queued = admin.post('/admin/reports/late-orders/test-sale/send', json={})
+    assert queued.status_code == 202 and queued.json['order_count'] == 1
+    while public_job(app, queued.json['job_id'])['status'] == 'queued':
+        assert process_next(app)
+    assert public_job(app, queued.json['job_id'])['status'] == 'completed'
+    second_workbook = load_workbook(BytesIO(list(messages[-1].iter_attachments())[0].get_payload(decode=True)))
+    assert {row[0] for row in list(second_workbook['Order Items'].values)[1:]} == {late_order['id']}
+    assert not module.queued_orders(app)
+
+
+def test_failed_sales_team_email_keeps_orders_queued_and_can_retry(requests_system):
+    import app.sales_order_email as module
+    from app.sale_notifications import process_next, public_job
+    app, admin, employee, _, _, _, _ = requests_system
+    sale(admin, closes_at='2026-12-18T16:00:00-05:00')
+    admin.post('/admin/settings/sales-team-email', json={'email': 'sales@example.test'})
+    with sqlite3.connect(app.config['DB']) as db:
+        db.execute("UPDATE notification_jobs SET status='skipped' WHERE status='queued'")
+    order = submit_shop_order(employee, str(uuid.uuid4()))
+
+    def fail(*args):
+        raise TimeoutError
+
+    app.config['SALES_TEAM_EMAIL_SENDER'] = fail
+    queued = admin.post('/admin/reports/late-orders/test-sale/send', json={})
+    assert queued.status_code == 202
+    while public_job(app, queued.json['job_id'])['status'] == 'queued':
+        assert process_next(app)
+    assert public_job(app, queued.json['job_id'])['status'] == 'failed'
+    assert [item['id'] for item in module.queued_orders(app)] == [order['id']]
+
+    sent = []
+    app.config['SALES_TEAM_EMAIL_SENDER'] = lambda recipient, sale, orders: sent.append((recipient, sale, orders))
+    retry = admin.post('/admin/reports/late-orders/test-sale/send', json={})
+    assert retry.status_code == 202
+    while public_job(app, retry.json['job_id'])['status'] == 'queued':
+        assert process_next(app)
+    assert public_job(app, retry.json['job_id'])['status'] == 'completed'
+    assert len(sent) == 1 and sent[0][0] == 'sales@example.test'
+    assert not module.queued_orders(app)

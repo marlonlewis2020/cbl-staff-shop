@@ -67,7 +67,7 @@ document.querySelectorAll('[data-cod]').forEach(button=>button.onclick=async()=>
 document.querySelectorAll('[data-resend-request]').forEach(button=>button.onclick=async()=>{
   try{
     await api('/admin/order-requests/'+encodeURIComponent(button.dataset.resendRequest)+'/resend',{},{
-      button,success:result=>({message:result.email_status==='sent'?'Employee review email sent.':'Review email failed. Check the delivery status and retry.',type:result.email_status==='sent'?'success':'warning'}),persist:true
+      button,success:result=>({message:result.email_status==='sent'?'Employee verification email sent.':'Verification email failed. Check the delivery status and retry.',type:result.email_status==='sent'?'success':'warning'}),persist:true
     });
     location.reload();
   }catch(error){showActionError(error)}
@@ -218,4 +218,57 @@ if(chart){
     const point=add('circle',{cx:x(i),cy:y(total),r:6,fill:'#174a39',stroke:'white','stroke-width':2,tabindex:0,role:'button',class:'dashboard-chart-point','aria-label':detail});
     bindDashboardTooltip(point,document.getElementById('chart-tooltip'),document.querySelector('.dashboard-chart-wrap'),detail);
   });
+}
+
+const lateOrdersDialog=document.getElementById('late-orders-dialog');
+if(lateOrdersDialog){
+  const openButton=document.getElementById('late-orders-open');
+  const saleSelect=document.getElementById('late-orders-sale');
+  const sendButton=document.getElementById('send-late-orders');
+  const status=document.getElementById('late-orders-status');
+  const rows=[...document.querySelectorAll('[data-late-order]')];
+  const configured=lateOrdersDialog.dataset.emailConfigured==='true';
+  const updateLateOrders=()=>{
+    const saleId=saleSelect.value,option=saleSelect.selectedOptions[0];
+    rows.forEach(row=>{row.hidden=!!saleId&&row.dataset.saleId!==saleId});
+    const jobStatus=option?.dataset.jobStatus||'';
+    sendButton.disabled=!configured||!saleId||['queued','processing'].includes(jobStatus);
+    sendButton.textContent=jobStatus==='queued'?'Email queued…':jobStatus==='processing'?'Email processing…':'Send queued orders for this sale';
+  };
+  openButton.addEventListener('click',()=>lateOrdersDialog.showModal());
+  lateOrdersDialog.querySelector('[data-close-late-orders]').addEventListener('click',()=>lateOrdersDialog.close());
+  saleSelect.addEventListener('change',updateLateOrders);
+  sendButton.addEventListener('click',async()=>{
+    const saleId=saleSelect.value;
+    if(!saleId)return;
+    sendButton.disabled=true;
+    status.textContent='Queueing the order items for delivery…';
+    try{
+      const queued=await api('/admin/reports/late-orders/'+encodeURIComponent(saleId)+'/send',{},{
+        button:sendButton,label:'Queueing sales-team email…',silent:true
+      });
+      status.textContent='Email queued. Waiting for the mail server to accept it…';
+      const started=Date.now();
+      while(Date.now()-started<10*60*1000){
+        const job=await api('/admin/notifications/'+encodeURIComponent(queued.job_id),undefined,{silent:true});
+        if(['completed','failed','partial','skipped'].includes(job.status)){
+          if(job.status==='completed'&&job.sent){
+            notify(`${job.order_count} order(s) sent to the sales team. The queue is updated.`, 'success',{persist:true});
+          }else{
+            notify(`Sales-team email was not sent (${job.error_code||job.status}). Orders remain in the queue.`, 'warning',{persist:true});
+          }
+          location.reload();
+          return;
+        }
+        await new Promise(resolve=>setTimeout(resolve,2000));
+      }
+      notify('Email processing is taking longer than expected. The queue remains until delivery is confirmed.','warning',{persist:true});
+      location.reload();
+    }catch(error){
+      status.textContent='Could not confirm the email status. Check notifications before retrying.';
+      sendButton.disabled=false;
+      showActionError(error);
+    }
+  });
+  updateLateOrders();
 }

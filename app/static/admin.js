@@ -24,6 +24,12 @@ document.querySelectorAll('[data-sync]').forEach(b=>b.onclick=async()=>{try{awai
 
 
 const sales=JSON.parse(document.getElementById('salesdata').textContent),saleform=document.getElementById('saleform');
+const salesTeamEmailForm=document.getElementById('sales-team-email-form');
+if(salesTeamEmailForm)salesTeamEmailForm.onsubmit=async event=>{
+  event.preventDefault();
+  try{await api('/admin/settings/sales-team-email',{email:salesTeamEmailForm.elements.email.value},{button:event.submitter||salesTeamEmailForm.querySelector('button'),success:'Sales-team email address saved.'})}
+  catch(error){showActionError(error)}
+};
 function paymentControls(){const f=saleform.elements;document.getElementById('creditfields').hidden=!f.allow_credit.checked;f.first_month.required=f.allow_credit.checked;f.enforced_payment_method.disabled=f.payment_selection.value!=='enforced';}
 for(const name of ['allow_credit','allow_cod','payment_selection'])saleform.elements[name].onchange=paymentControls;
 function monthList(first,count){if(!/^\d{4}-\d{2}$/.test(first))throw Error('Select the first payroll month.');const [year,month]=first.split('-').map(Number);return Array.from({length:count},(_,i)=>{const n=year*12+month-1+i;return Math.floor(n/12)+'-'+String(n%12+1).padStart(2,'0')})}
@@ -67,7 +73,7 @@ function paintNotificationJob(job){
     document.getElementById('notificationlist').prepend(card);
   }
   card.querySelector('strong').textContent=job.sale_name||'Sale email';
-  card.querySelector('small').textContent=job.kind==='admins'?'Admin notification':job.kind==='pickup'?'Pickup confirmation request':job.kind==='order_document'?'Order document':'Sale announcement';
+  card.querySelector('small').textContent=job.kind==='admins'?'Admin notification':job.kind==='pickup'?'Pickup confirmation request':job.kind==='sales_order_items'?'Late-order batch':job.kind==='order_document'?'Order document':'Sale announcement';
   card.dataset.saleId=job.sale_id;card.dataset.jobKind=job.kind;card.dataset.jobStatus=job.status;
   if(job.created_at){const queued=card.querySelector('[data-job-queued]');queued.dateTime=job.created_at;queued.textContent=job.queued_at_display}
   if(![...notificationSale.options].some(option=>option.value===job.sale_id)){notificationSale.add(new Option(job.sale_name||'Sale email',job.sale_id))}

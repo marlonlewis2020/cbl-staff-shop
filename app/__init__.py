@@ -368,21 +368,35 @@ def create_app(test_config=None):
         from .reporting import sorted_orders
         from .dashboard_metrics import dashboard_metrics
         from .order_requests import list_requests
+        from .sales_order_email import queued_orders
         orders=sorted_orders(report_data('all'))
+        with connect(app.config['DB']) as db:
+            email_row=db.execute("SELECT value FROM settings WHERE key='sales_team_email'").fetchone()
+            sales_team_email=email_row[0] if email_row else ''
         sales=sorted(all_sales(),key=lambda sale:(sale['opens_at'],sale['name']),reverse=True)
         selected_sale=request.args.get('sale_id','');selected_location=request.args.get('location','')
         selected_view=request.args.get('view','all');selected_approval=request.args.get('approval','all')
         order_requests=list_requests(app,sale_id=selected_sale,location=selected_location)
         table_requests=[item for item in order_requests
-                        if item['status']!='accepted' and selected_view!='deleted'
+                        if item['status']!='accepted'
+                        and ((selected_view=='deleted' and (item['status']=='cancelled' or item['expired']))
+                             or (selected_view=='active' and not (item['status']=='cancelled' or item['expired']))
+                             or selected_view not in ('active','deleted'))
                         and (selected_approval=='all' or
                              (selected_approval=='pending' and item['status']=='awaiting_employee' and not item['expired']))]
+        late_orders=queued_orders(app)
+        late_sales={}
+        for order in late_orders:
+            sale_entry=late_sales.setdefault(order['sale_id'],dict(id=order['sale_id'],name=order['sale_name'],job_status=''))
+            if order['sales_team_email_job_status'] in ('queued','processing'):
+                sale_entry['job_status']=order['sales_team_email_job_status']
+        late_order_sales=list(late_sales.values())
         history_sales=[sale for sale in sales if not selected_sale or sale['id']==selected_sale]
         if selected_location or selected_view not in ('','all') or selected_approval!='all':
             matching_sales={order['sale_id'] for order in orders}
             history_sales=[sale for sale in history_sales if sale['id'] in matching_sales]
         summary=dict(count=len(orders),total_cents=sum(o['total_cents'] for o in orders),reported=sum(bool(o.get('pickup_reported_at')) and o.get('pickup_response_answer')!='no' and not bool(o.get('pickup_confirmed_at')) for o in orders),confirmed=sum(bool(o.get('pickup_confirmed_at')) and not (o.get('collection_disputed_at') and not o.get('collection_dispute_resolved_at')) for o in orders))
-        return render_template('reports.html',sales=sales,history_sales=history_sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date(),selected_location),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=selected_sale,selected_location=selected_location,selected_view=selected_view,selected_approval=selected_approval,requests_by_id={item['id']:item for item in order_requests},table_requests=table_requests)
+        return render_template('reports.html',sales=sales,history_sales=history_sales,orders=orders,summary=summary,metrics=dashboard_metrics(orders,now().date(),selected_location),today=now().date().isoformat(),locations=LOCATIONS,selected_sale=selected_sale,selected_location=selected_location,selected_view=selected_view,selected_approval=selected_approval,requests_by_id={item['id']:item for item in order_requests},table_requests=table_requests,late_orders=late_orders,late_order_sales=late_order_sales,sales_team_email=sales_team_email)
     @app.post('/admin/reports/orders/bulk')
     def bulk_report_orders():
         user=admin();data=request.get_json()
@@ -591,9 +605,24 @@ def create_app(test_config=None):
             for r in db.execute('SELECT id,sync_status,payload FROM orders ORDER BY rowid DESC'):
                 order=json.loads(r[2])
                 queue.append(dict(id=r[0],status=r[1] if operational(order) else 'awaiting_approval_or_inactive',sale_id=order['sale_id'],sale_name=order['sale_name'],employee_name=order['employee']['name'],employee_id=order['employee']['employee_id']))
+            email_row=db.execute("SELECT value FROM settings WHERE key='sales_team_email'").fetchone()
+            sales_team_email=email_row[0] if email_row else ''
         products=list(current_catalog().values());sales=all_sales()
         categories=sorted(set(SALE_CATEGORIES)|{p['category'] for p in products if p['category']}|{category for sale in sales for category in sale.get('selected_categories',[])})
-        return render_template('admin.html',products=products,queue=queue,demo=demo,sales=sales,categories=categories,locations=LOCATIONS,notifications=sale_notifications.jobs(app))
+        return render_template('admin.html',products=products,queue=queue,demo=demo,sales=sales,categories=categories,locations=LOCATIONS,notifications=sale_notifications.jobs(app),sales_team_email=sales_team_email)
+    @app.post('/admin/settings/sales-team-email')
+    def save_sales_team_email():
+        u=admin();data=request.get_json()
+        if not isinstance(data,dict) or not isinstance(data.get('email'),str):
+            return jsonify(error='Enter a sales-team email address.'),400
+        address=data['email'].strip()
+        if address and (len(address)>254 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',address)):
+            return jsonify(error='Enter a valid sales-team email address.'),400
+        with connect(app.config['DB']) as db:
+            db.begin_write()
+            db.execute("INSERT INTO settings(key,value) VALUES('sales_team_email',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(address,))
+            db.execute('INSERT INTO audit VALUES(?,?,?,?)',(now().isoformat(),u['sub'],'save_sales_team_email',json.dumps({'email':address})))
+        return jsonify(email=address)
     @app.get('/admin/sales/<sale_id>/order-policy-impact')
     def order_policy_impact(sale_id):
         admin()
@@ -821,5 +850,7 @@ def create_app(test_config=None):
     register_pickup_responses(app,admin)
     from .order_requests import register as register_order_requests
     register_order_requests(app,admin,employee,all_sales,sale_catalog,validate_sale_limits,build_order_payload)
+    from .sales_order_email import register as register_sales_order_email
+    register_sales_order_email(app,admin)
     sale_notifications.start_worker(app)
     return app

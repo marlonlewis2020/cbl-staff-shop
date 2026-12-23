@@ -76,6 +76,22 @@ def export_orders(orders,grouped=False):
     format_sheets(sheets)
     return workbook_stream(book)
 
+
+def export_order_items(orders):
+    book=Workbook();sheet=book.active;sheet.title='Order Items'
+    sheet.append(['Order reference','Sale','Employee ID','Material code','Material description','Quantity','UOM','Unit price (JMD)','Line total (JMD)'])
+    for order in orders:
+        employee=order['employee']
+        for line in order['lines']:
+            sheet.append([safe(value) for value in [
+                order['id'],order['sale_name'],employee['employee_id'],line['sku'],
+                line['description'],line['quantity'],line['uom'],
+                line['unit_price_cents']/100,line['total_cents']/100,
+            ]])
+    format_sheets({'Order Items':sheet})
+    return workbook_stream(book)
+
+
 def export_payment_terms(orders):
     book=Workbook();book.remove(book.active)
     terms=book.create_sheet('Payment Terms')

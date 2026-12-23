@@ -697,7 +697,8 @@ def test_reports_history_and_exports(system):
         for o in records:db.execute('INSERT INTO orders(id,employee,campaign,total,payload) VALUES(?,?,?,?,?)',(o['id'],o['employee']['employee_id'],o['sale_id'],o['total_cents'],json.dumps(o)))
     page=c.get('/admin/reports')
     assert page.status_code==200 and b'Previous sale' in page.data and b'Empty past sale' in page.data and b'Deleted' in page.data
-    assert page.data.index(b'=Formula')<page.data.index(b'Amy')<page.data.index(b'Bob')<page.data.index(b'Alex Morgan')<page.data.index(b'Zoe')
+    orders_table=page.data.split(b'<table id="report-orders">',1)[1].split(b'</table>',1)[0]
+    assert orders_table.index(b'=Formula')<orders_table.index(b'Amy')<orders_table.index(b'Bob')<orders_table.index(b'Alex Morgan')<orders_table.index(b'Zoe')
     def workbook(path):
         response=c.get(path);assert response.status_code==200
         assert response.mimetype=='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -774,7 +775,8 @@ def test_unified_reports_filters_actions_and_legacy_redirect(system):
     assert redirect.status_code==302 and urlsplit(redirect.location).path=='/admin/reports'
     assert parse_qs(urlsplit(redirect.location).query)==parse_qs(query)
     page=c.get(redirect.location).get_data(as_text=True)
-    assert deleted['id'] in page and active['id'] not in page
+    orders_table=page.split('<table id="report-orders">',1)[1].split('</table>',1)[0]
+    assert deleted['id'] in orders_table and active['id'] not in orders_table
     assert 'Participating employees · matching orders</small><h2>1</h2>' in page
     assert 'including pending, cancelled or deleted orders when selected' in page
     assert page.index('class="filters"')<page.index('class="report-downloads"')<page.index('class="grid dashboard-kpis"')

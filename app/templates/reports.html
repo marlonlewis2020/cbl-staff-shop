@@ -43,7 +43,27 @@
     <div class="panel"><small>Collections confirmed</small><h2>{{summary.confirmed}} / {{summary.count}}</h2><p>{{summary.reported}} employee-reported pickups awaiting verification</p><progress style="width:100%;accent-color:#51b222" max="{{summary.count or 1}}" value="{{summary.confirmed}}"></progress></div>
     <div class="panel"><small>Participating employees · matching orders</small><h2>{{metrics.participants}}</h2></div>
     <div class="panel"><small>Calculated balance · matching orders</small><h2>JMD {{'{:,.2f}'.format(metrics.balance_cents/100)}}</h2></div>
+    <button id="late-orders-open" type="button" class="panel late-orders-kpi" aria-haspopup="dialog" aria-controls="late-orders-dialog" {% if not late_orders %}disabled{% endif %}><small>Late orders not emailed to sales team</small><h2 id="late-orders-count">{{late_orders|length}}</h2><span>Review queued order items</span></button>
   </div>
+  <dialog id="late-orders-dialog" class="late-orders-dialog" aria-labelledby="late-orders-title" data-email-configured="{{'true' if sales_team_email else 'false'}}">
+    <div class="row"><h2 id="late-orders-title">Late orders awaiting sales-team email</h2><button type="button" class="secondary" data-close-late-orders>Close</button></div>
+    <p class="muted">Each email contains one Excel workbook with only the Order Items sheet. Successfully emailed orders leave the queue; new orders remain queued for the next email.</p>
+    {% if not sales_team_email %}<p class="notice">Set a sales-team email address on the <a href="/admin">Administration page</a> before sending.</p>{% endif %}
+    <label for="late-orders-sale">Sale batch<select id="late-orders-sale"><option value="">All queued sales</option>{% for sale in late_order_sales %}<option value="{{sale.id}}" data-job-status="{{sale.job_status}}">{{sale.name}}{% if sale.job_status=='queued' %} · Email queued{% elif sale.job_status=='processing' %} · Email processing{% endif %}</option>{% endfor %}</select></label>
+    <div class="scroll late-orders-scroll" role="region" aria-label="Queued late orders" tabindex="0">
+      <table id="late-orders-table"><thead><tr><th>Sale</th><th>Employee</th><th>Order</th><th>Order items</th><th>Total</th><th>Email status</th></tr></thead><tbody>
+      {% for order in late_orders %}<tr data-late-order data-sale-id="{{order.sale_id}}">
+        <td>{{order.sale_name}}</td><td>{{order.employee.name}}<br><small>{{order.employee.employee_id}}</small></td>
+        <td>{{order.id}}<br><small>{{order.order_date}}</small></td>
+        <td>{% for line in order.lines %}<div>{{line.quantity}} {{line.uom}} · {{line.description}} ({{line.sku}})</div>{% endfor %}</td>
+        <td>JMD {{'{:,.2f}'.format(order.total_cents/100)}}</td>
+        <td>{{'Queued' if order.sales_team_email_job_status=='queued' else 'Sending' if order.sales_team_email_job_status=='processing' else 'Retry available' if order.sales_team_email_job_status=='failed' else 'Not sent'}}{% if order.get('sales_team_email_error_code') %}<br><small>{{order.sales_team_email_error_code}}</small>{% endif %}</td>
+      </tr>{% else %}<tr id="late-orders-empty"><td colspan="6">There are no late orders waiting to be emailed.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <p id="late-orders-status" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button type="button" id="send-late-orders" {% if not late_orders or not sales_team_email %}disabled{% endif %}>Send queued orders for this sale</button></div>
+  </dialog>
   <p class="muted">Participation, balances and popular items include all orders matching the selected filters, including pending, cancelled or deleted orders when selected. Calculated balances for those orders are not necessarily amounts owed; deleted orders may still need reconciliation. Balances use recorded payroll deductions, COD receipts, credits and completed refunds only. Payroll schedules are not payments, and unrecorded or historical deductions may make these balances higher than the actual amount owed.</p>
   <section class="panel dashboard-section">
     <h2>Balance and participation by pickup location</h2>
@@ -113,7 +133,7 @@
   <input id="order-search" type="search" placeholder="Name, order number, item or location">
   <label for="order-source">Order source (table only)</label>
   <select id="order-source"><option value="all">All sources</option><option value="admin_request">Admin-prepared purchases</option><option value="self_service">Other orders</option></select>
-  <p class="muted">Purchase requests are not accepted orders and are excluded from totals and downloads until approved by the employee. Pending filters include requests awaiting employee approval; rejected, fraud-reported and expired requests appear under all approval statuses. Requests are not selectable for order actions. Scroll the Orders table to see more rows. Select all applies to all matching orders, including orders outside the scroll area.</p>
+  <p class="muted">Purchase requests are not accepted orders and are excluded from totals and downloads until approved by the employee. Pending filters include requests awaiting employee approval. Cancelled and expired requests appear under Deleted orders; rejected and fraud-reported requests appear under all approval statuses. Requests are not selectable for order actions. Scroll the Orders table to see more rows. Select all applies to all matching orders, including orders outside the scroll area.</p>
   <p id="order-search-empty" class="muted" hidden>No orders match this search.</p>
   <div class="panel scroll limited-table orders-table"><table id="report-orders"><thead><tr><th><input type="checkbox" id="select-all-orders" aria-label="Select all visible active orders"></th><th>Employee / sale</th><th>Order</th><th>Items ordered</th><th>Value</th><th>Payment</th><th>Collection</th><th>Actions</th></tr></thead><tbody tabindex="0" role="region" aria-label="Scrollable orders">
   {% for prepared in table_requests %}
@@ -127,7 +147,7 @@
       <td>Not applicable</td>
       <td><div class="action-group">
         <details><summary>Request details</summary><p>Prepared by {{prepared.created_by_name}} · {{prepared.employee.email}}</p><p>Review email: {{prepared.email_status}}{% if prepared.get('email_error_code') %} · {{prepared.email_error_code}}{% endif %}<br>Approval deadline (exclusive): {{prepared.expires_at}}</p><p>{{prepared.get('employee_note') or 'No employee note.'}}</p>{% if prepared.get('cancellation_reason') %}<p>Cancelled by {{prepared.cancelled_by}} on {{prepared.cancelled_at}}: {{prepared.cancellation_reason}}</p>{% endif %}</details>
-        {% if prepared.status=='awaiting_employee' %}{% if not prepared.expired %}<button type="button" class="secondary" data-resend-request="{{prepared.id}}">Resend review email</button>{% endif %}<button type="button" class="danger" data-cancel-request="{{prepared.id}}">Cancel request</button>{% endif %}
+        {% if prepared.status=='awaiting_employee' %}{% if not prepared.expired %}<button type="button" class="secondary" data-resend-request="{{prepared.id}}">Resend verification email</button>{% endif %}<button type="button" class="danger" data-cancel-request="{{prepared.id}}">Cancel request</button>{% endif %}
         {% if prepared.status=='fraud_reported' %}{% if prepared.get('fraud_reviewed_at') %}<p>Reviewed by {{prepared.fraud_reviewed_by}} on {{prepared.fraud_reviewed_at}}: {{prepared.fraud_review_note}}</p>{% else %}<form action="{{url_for('review_flagged_request',request_id=prepared.id)}}" method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><label>Investigation note<textarea name="note" maxlength="500" required></textarea></label><button type="submit">Mark fraud report reviewed</button></form>{% endif %}{% endif %}
       </div></td>
     </tr>
@@ -177,5 +197,5 @@
 {% endblock %}
 {% block scripts %}
 <script id="dashboard-chart-data" type="application/json">{{ {'departments':metrics.departments,'monthly':metrics.monthly}|tojson }}</script>
-<script src="/static/dashboard.js?v=order-source-20261222"></script>
+<script src="/static/dashboard.js?v=late-order-queue-20261223"></script>
 {% endblock %}

@@ -10,11 +10,19 @@
 <fieldset><legend>6. Collection locations</legend><p class="muted">Select locations to disable for this sale. Existing orders are not changed. If every location is disabled, employees cannot submit new orders until a location is enabled.</p><div class="category-options">{% for location in locations %}<label class="check-field"><input type="checkbox" name="disabled_locations" value="{{location}}"><span>Disable {{location}}</span></label>{% endfor %}</div></fieldset>
 <div class="sale-save"><label class="check-field"><input name="enabled" type="checkbox"><span><strong>Enable this sale</strong><small>Orders are accepted only within the opening and closing window.</small></span></label><button type="submit">Save sale settings →</button></div></form></section>
 <section class="panel" style="margin:22px 0">
+  <h2>Sales-team order email</h2>
+  <p class="muted">Late orders awaiting processing are sent to this address as an Excel attachment containing only the Order Items sheet.</p>
+  <form id="sales-team-email-form" class="filters">
+    <label class="field" for="sales-team-email">Sales-team email address<input id="sales-team-email" name="email" type="email" maxlength="254" value="{{sales_team_email}}" placeholder="sales@example.com"></label>
+    <button type="submit">Save email address</button>
+  </form>
+</section>
+<section class="panel" style="margin:22px 0">
   <div class="section-heading"><div><h2>Sale email notifications</h2><p class="muted">Up to the latest 20 jobs are loaded initially. Times are Jamaica time. “Sent” means the mail server accepted the email; it does not confirm inbox delivery.</p></div></div>
   <div class="filters">
     <label>Sale<select id="notification-sale"><option value="">All sales</option>{% for job in notifications|unique(attribute='sale_id') %}<option value="{{job.sale_id}}">{{job.sale_name}}</option>{% endfor %}</select></label>
     <label>Status<select id="notification-status"><option value="">All statuses</option><option value="queued">Queued</option><option value="processing">Processing</option><option value="completed">Sent</option><option value="partial">Partially sent</option><option value="failed">Failed</option><option value="skipped">Not sent</option></select></label>
-    <label>Notification type<select id="notification-kind"><option value="">All notification types</option><option value="order_document">Order-document jobs</option><option value="employees">Sale announcements</option></select></label>
+    <label>Notification type<select id="notification-kind"><option value="">All notification types</option><option value="sales_order_items">Late-order batches</option><option value="order_document">Order-document jobs</option><option value="employees">Sale announcements</option></select></label>
   </div>
   <p class="muted">Admin notifications and pickup requests appear under All notification types.</p>
   <div class="scroll limited-table notification-table" role="region" aria-label="Sale email notifications" tabindex="0">
@@ -22,7 +30,7 @@
       <tbody id="notificationlist">{% for job in notifications %}
         <tr class="notification-job" data-job-id="{{job.id}}" data-sale-id="{{job.sale_id}}" data-job-kind="{{job.kind}}" data-job-status="{{job.status}}" aria-busy="{{'true' if job.status in ['queued','processing'] else 'false'}}">
           <td><strong>{{job.sale_name}}</strong></td>
-          <td><small>{{'Admin notification' if job.kind=='admins' else 'Pickup confirmation request' if job.kind=='pickup' else 'Order document' if job.kind=='order_document' else 'Sale announcement'}}</small></td>
+          <td><small>{{'Admin notification' if job.kind=='admins' else 'Pickup confirmation request' if job.kind=='pickup' else 'Late-order batch' if job.kind=='sales_order_items' else 'Order document' if job.kind=='order_document' else 'Sale announcement'}}</small></td>
           <td><time data-job-queued datetime="{{job.created_at}}">{{job.queued_at_display}}</time></td>
           <td><span class="job-state" role="status" aria-live="polite" data-job-state>{{ {'queued':'Queued','processing':'Processing…','completed':'Sent','partial':'Partially sent','failed':'Failed','skipped':'Not sent'}.get(job.status,job.status) }}</span></td>
           <td><span class="muted" data-job-count>{{job.sent}} sent · {{job.failed}} failed{% if job.total is not none %} · {{job.total}} recipients{% endif %}{% if job.get('not_attempted') %} · {{job.not_attempted}} not attempted{% endif %}</span><p class="muted" data-job-error>{{job.get('error_code','')}}</p></td>
@@ -54,4 +62,4 @@
     {% endfor %}</tbody>
   </table></div>
   <p id="sharepoint-empty" class="muted" {% if queue %}hidden{% endif %}>No SharePoint orders match these filters.</p>
-</section></div>{% endblock %}{% block scripts %}<script id="salesdata" type="application/json">{{sales|tojson}}</script><script id="productdata" type="application/json">{{products|tojson}}</script><script src="/static/product-metadata.js?v=20261202"></script><script src="/static/admin.js?v=sharepoint-scroll-20261215"></script>{% endblock %}
+</section></div>{% endblock %}{% block scripts %}<script id="salesdata" type="application/json">{{sales|tojson}}</script><script id="productdata" type="application/json">{{products|tojson}}</script><script src="/static/product-metadata.js?v=20261202"></script><script src="/static/admin.js?v=sales-team-email-20261223"></script>{% endblock %}
