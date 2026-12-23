@@ -488,14 +488,17 @@ def test_sales_team_email_batches_only_unsent_order_items(requests_system, monke
     prepared = prepare(admin)
     assert decide(employee, prepared).status_code == 302
     shop_order = submit_shop_order(employee, str(uuid.uuid4()))
-    assert len(module.queued_orders(app)) == 2
+    assert {order['sales_team_email_job_status'] for order in module.queued_orders(app)} == {'not_sent'}
     report = admin.get('/admin/reports').data
     assert b'id="late-orders-count">2<' in report and prepared['id'].encode() in report
+    assert b'<option value="test-sale" data-job-status="">Test sale</option>' in report
 
     messages = []
     monkeypatch.setattr(module, 'send_message', messages.append)
     queued = admin.post('/admin/reports/late-orders/test-sale/send', json={})
     assert queued.status_code == 202 and queued.json['order_count'] == 2
+    assert {order['sales_team_email_job_status'] for order in module.queued_orders(app)} == {'queued'}
+    assert b'<option value="test-sale" data-job-status="queued">Test sale \xc2\xb7 Email queued</option>' in admin.get('/admin/reports').data
     assert admin.post('/admin/reports/late-orders/test-sale/send', json={}).status_code == 409
     while public_job(app, queued.json['job_id'])['status'] == 'queued':
         assert process_next(app)
@@ -541,6 +544,8 @@ def test_failed_sales_team_email_keeps_orders_queued_and_can_retry(requests_syst
         assert process_next(app)
     assert public_job(app, queued.json['job_id'])['status'] == 'failed'
     assert [item['id'] for item in module.queued_orders(app)] == [order['id']]
+    assert module.queued_orders(app)[0]['sales_team_email_job_status'] == 'failed'
+    assert b'<option value="test-sale" data-job-status="">Test sale</option>' in admin.get('/admin/reports').data
 
     sent = []
     app.config['SALES_TEAM_EMAIL_SENDER'] = lambda recipient, sale, orders: sent.append((recipient, sale, orders))

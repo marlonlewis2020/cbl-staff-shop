@@ -40,7 +40,7 @@ def queued_orders(app):
         order = json.loads(row[0])
         if not is_dispatchable(order):
             continue
-        order['sales_team_email_job_status'] = job_status.get(order['id'], 'failed' if order.get('sales_team_email_error_code') else 'queued')
+        order['sales_team_email_job_status'] = job_status.get(order['id'], 'failed' if order.get('sales_team_email_error_code') else 'not_sent')
         result.append(order)
     return sorted_orders(result)
 
